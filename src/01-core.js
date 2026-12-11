@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.2.4';
+const APP_VERSION = '1.3.0';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -56,12 +56,12 @@ function toast(msg, ms = 2200) {
 function haptic() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } }
 
 // ================= IndexedDB =================
-const STORES = ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'kv'];
+const STORES = ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'incomes', 'kv'];
 const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('vi-thong-minh', 1);
+      const r = indexedDB.open('vi-thong-minh', 2);
       r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
       r.onsuccess = () => { this.db = r.result; res(); };
       r.onerror = () => rej(r.error);
@@ -81,8 +81,8 @@ const DB = {
 };
 
 // ================= Trạng thái =================
-const S = { wallets: [], categories: [], transactions: [], goals: [], recurring: [], debts: [], settings: null };
-const UI = { tab: 'home', stack: [], month: curMonth(), txFilter: 'all', txWallet: '', txCat: '', txSearch: '', repType: 'expense', catType: 'expense', debtTab: 'borrow', hide: false };
+const S = { wallets: [], categories: [], transactions: [], goals: [], recurring: [], debts: [], incomes: [], settings: null };
+const UI = { incRange: 'month', tab: 'home', stack: [], month: curMonth(), txFilter: 'all', txWallet: '', txCat: '', txSearch: '', repType: 'expense', catType: 'expense', debtTab: 'borrow', hide: false };
 
 const JARS = {
   NEC: { name: 'Thiết yếu', icon: '🏠', color: '#3b82f6', desc: 'Chi tiêu cần thiết hằng ngày: ăn uống, nhà ở, đi lại, hoá đơn' },
@@ -111,7 +111,7 @@ const DEFAULT_SETTINGS = {
   rule: { needs: 50, wants: 30, savings: 20 },
   catBudgets: {}, pinHash: null, pinSalt: null, bioId: null, lockAfter: 1,
   remindDaily: true, remindHour: 20, lastBackup: null, backupEvery: 7, hideAmounts: false,
-  onboarded: false, lastWalletId: null, bkPass: null, installedHintDismissed: false, createdAt: null
+  onboarded: false, lastWalletId: null, bkPass: null, incomeSource: 'forecast', incRange: 'month', installedHintDismissed: false, createdAt: null
 };
 
 function defaultCategories() {
@@ -235,6 +235,11 @@ function catsOf(type) {
 
 // ================= Ngân sách =================
 function budgetBase(mk) {
+  const actual = monthStats(mk).inc;
+  if (S.settings.incomeSource !== 'manual' && typeof forecastBase === 'function') {
+    const f = forecastBase(mk);
+    if (f > 0) return f >= actual ? { base: f, src: 'Thu nhập dự kiến (mức thận trọng)' } : { base: actual, src: 'Thu nhập thực tế tháng (cao hơn dự kiến)' };
+  }
   const exp = Number(S.settings.expectedIncome) || 0;
   return exp > 0 ? { base: exp, src: 'Thu nhập dự kiến' } : { base: monthStats(mk).inc, src: 'Thu nhập thực tế tháng' };
 }

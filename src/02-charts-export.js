@@ -121,7 +121,7 @@ function exportExcel() {
 function backupData() {
   const settings = Object.assign({}, S.settings); delete settings.pinHash; delete settings.pinSalt; delete settings.bioId; delete settings.bkPass;
   return { app: 'vi-thong-minh', schema: 1, version: APP_VERSION, exportedAt: new Date().toISOString(),
-    data: { wallets: S.wallets, categories: S.categories, transactions: S.transactions, goals: S.goals, recurring: S.recurring, debts: S.debts, settings } };
+    data: { wallets: S.wallets, categories: S.categories, transactions: S.transactions, goals: S.goals, recurring: S.recurring, debts: S.debts, incomes: S.incomes, settings } };
 }
 // ---------- Mã hoá AES-256-GCM, khoá dẫn xuất PBKDF2-SHA256 ----------
 const KDF_ITER = 310000;
@@ -156,7 +156,7 @@ async function applyBackup(obj) {
   if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nToàn bộ dữ liệu hiện tại sẽ bị THAY THẾ.`)) return false;
   const keep = { pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass };
   for (const s of STORES) await DB.clear(s);
-  for (const s of ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts']) await DB.bulk(s, obj.data[s] || []);
+  for (const s of ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'incomes']) await DB.bulk(s, obj.data[s] || []);
   await DB.put('kv', Object.assign({}, DEFAULT_SETTINGS, obj.data.settings || {}, keep, { id: 'settings', onboarded: true }));
   await loadAll(); applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; render();
   toast(`✅ Đã khôi phục ${n} giao dịch`);

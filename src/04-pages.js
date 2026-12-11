@@ -40,7 +40,7 @@ const PAGES = {
     const dim = daysInMonth(mk), dleft = mk === curMonth() ? dim - new Date().getDate() + 1 : 0;
     if (m !== 'category') {
       const { base, src } = budgetBase(mk);
-      out += `<div class="card"><h3>💼 Thu nhập để phân bổ <button class="more" data-a="editIncome">Sửa</button></h3><div class="big" style="font-size:26px;font-weight:800">${money(base)}</div><div class="muted small">Nguồn: ${src}${S.settings.expectedIncome ? ` · Thực tế tháng: ${money(st.inc)}` : ''}</div></div>`;
+      out += `<div class="card"><h3>💼 Thu nhập để phân bổ <button class="more" data-a="editIncome">Sửa</button></h3><div class="big" style="font-size:26px;font-weight:800">${money(base)}</div><div class="muted small">Nguồn: ${src} · Thực tế tháng: ${money(st.inc)}</div><button class="chip" style="margin-top:8px" data-a="go" data-v="incomes">📥 Xem thu nhập dự kiến ›</button></div>`;
       out += `<div class="card"><h3>${m === 'jars' ? '🫙 6 chiếc lọ tài chính' : '⚖️ Quy tắc 50/30/20'} <button class="more" data-a="editRatios">Chỉnh tỷ lệ</button></h3>${base ? items.map(budgetRow).join('') : emptyBox('💼', 'Nhập thu nhập dự kiến để bắt đầu phân bổ.')}</div>`;
       out += `<div class="card"><h3>ℹ️ Cách hoạt động</h3><div class="note" style="padding:0">${m === 'jars'
         ? Object.entries(JARS).map(([k, j]) => `${j.icon} <b>${j.name}</b> – ${j.desc}`).join('<br>') + '<br><br>Mỗi danh mục chi được gán vào 1 lọ (chỉnh trong <b>Danh mục</b>). Lọ <b>Tự do tài chính</b> và <b>Tiết kiệm dài hạn</b> được tính là “đã để dành” – càng đầy càng tốt.'
@@ -122,7 +122,9 @@ const PAGES = {
     out += `<div class="list"><div class="item">${icBox('🙈', '#64748b')}<span class="mid"><div class="t">Ẩn số tiền khi mở app</div><div class="s">Chạm 👁️ ở Tổng quan để hiện</div></span>${sw('hideAmounts', s.hideAmounts)}</div></div>`;
     out += `<div class="sec-t">Ngân sách</div><div class="list">
       <button class="item chev" data-a="go" data-v="budget">${icBox('🎯', '#4f46e5')}<span class="mid"><div class="t">Phương pháp ngân sách</div><div class="s">${{ jars: '6 chiếc lọ (JARS)', '503020': 'Quy tắc 50/30/20', category: 'Theo danh mục' }[s.method]}</div></span></button>
-      <button class="item chev" data-a="editIncome">${icBox('💼', '#10b981')}<span class="mid"><div class="t">Thu nhập dự kiến/tháng</div><div class="s">${s.expectedIncome ? moneyText(s.expectedIncome) : 'Dùng thu nhập thực tế'}</div></span></button></div>`;
+      <button class="item chev" data-a="editIncome">${icBox('💼', '#10b981')}<span class="mid"><div class="t">Thu nhập dự kiến/tháng</div><div class="s">${s.expectedIncome ? moneyText(s.expectedIncome) : 'Dùng thu nhập thực tế'}</div></span></button>
+      <div class="item">${icBox('📥', '#059669')}<span class="mid"><div class="t">Cơ sở phân bổ ngân sách</div></span><select data-change="incomeSource" style="border:0;background:transparent;font-size:15px;color:var(--muted)"><option value="forecast" ${s.incomeSource !== 'manual' ? 'selected' : ''}>Thu nhập dự kiến (tự động)</option><option value="manual" ${s.incomeSource === 'manual' ? 'selected' : ''}>Nhập tay</option></select></div>
+      <button class="item chev" data-a="go" data-v="incomes">${icBox('📊', '#0ea5e9')}<span class="mid"><div class="t">Quản lý thu nhập dự kiến</div></span></button></div>`;
     out += `<div class="sec-t">Bảo mật</div><div class="list">
       <button class="item chev" data-a="setPin">${icBox('🔐', '#ef4444')}<span class="mid"><div class="t">${s.pinHash ? 'Đổi mã PIN' : 'Đặt mã PIN 6 số'}</div><div class="s">${s.pinHash ? 'Đang bật khoá ứng dụng' : 'Chưa bật'}</div></span></button>
       ${s.pinHash ? `<div class="item">${icBox('🙂', '#3b82f6')}<span class="mid"><div class="t">Mở khoá bằng Face ID / Touch ID</div><div class="s">Dùng passkey của thiết bị</div></span><label class="switch"><input type="checkbox" data-a="toggleBio" ${s.bioId ? 'checked' : ''}><span></span></label></div>

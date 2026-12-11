@@ -121,6 +121,7 @@ const A = {
   toggleHide: () => { UI.hide = !UI.hide; render(); },
   addTx: () => openTxForm(),
   netWorth: () => openNetWorth(),
+  nwInc: () => { closeAllSheets(); UI.incRange = '3m'; go('incomes'); },
   nwWallet: d => { closeAllSheets(); go('wallet:' + d.v); },
   nwDebt: d => { closeAllSheets(); UI.debtTab = (S.debts.find(x => x.id === d.v) || {}).kind || 'borrow'; go('debts'); setTimeout(() => openDebt(d.v), 320); },
   editTx: d => { const t = S.transactions.find(x => x.id === d.id); if (t) openTxForm(Object.assign({}, t)); },
@@ -321,6 +322,7 @@ const C = {
   wType: el => { const s = F(); s.type = el.value; s.icon = WTYPES[el.value].icon; rerenderSheet(); },
   rerender: () => rerenderSheet(),
   lockAfter: async el => { S.settings.lockAfter = +el.value; await saveSettings(); },
+  incomeSource: async el => { S.settings.incomeSource = el.value; await saveSettings(); render(); },
   remindHour: async el => { S.settings.remindHour = +el.value; await saveSettings(); },
   backupEvery: async el => { S.settings.backupEvery = +el.value; await saveSettings(); }
 };
@@ -371,27 +373,3 @@ document.addEventListener('visibilitychange', async () => {
   await processRecurring(); render();
 });
 
-(async function init() {
-  try {
-    await DB.open(); await loadAll();
-  } catch (e) {
-    document.body.innerHTML = `<div style="padding:40px 20px;text-align:center;font-family:sans-serif"><h2>Không mở được bộ nhớ</h2><p>${esc(e.message || e)}</p><p>Hãy tắt chế độ Duyệt web riêng tư và thử lại.</p></div>`; return;
-  }
-  A._lastMonth = curMonth();
-  applyTheme(); UI.hide = !!S.settings.hideAmounts;
-  if (S.settings.pinHash) showLock('unlock');
-  await processRecurring();
-  render();
-  if (!S.settings.onboarded) openOnboarding();
-  if (navigator.storage?.persist) navigator.storage.persist().catch(() => { });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadCtrl || reloaded) return; reloaded = true;
-      if (SH.length) toast('🆕 Đã có bản mới – đóng mở lại app để dùng', 4000); else location.reload();
-    });
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => { }); });
-    }).catch(() => { });
-  }
-})();
