@@ -238,3 +238,40 @@ function openOnboarding() {
     <button class="btn" data-a="onbStart">🚀 Bắt đầu</button><button class="btn sec" data-a="onbSample">🧪 Dùng thử với dữ liệu mẫu</button>
     <p class="note" style="text-align:center">Bạn có thể đổi mọi thiết lập sau trong Cài đặt.</p>`, { method: 'jars', amount: 0 });
 }
+
+// ---------- Chi tiết tài sản ròng ----------
+function openNetWorth() {
+  openSheet(() => {
+    const ws = activeWallets(), inc = ws.filter(w => w.includeTotal !== false), exc = ws.filter(w => w.includeTotal === false);
+    const pos = inc.map(w => ({ w, b: walletBalance(w.id) })).filter(x => x.b > 0), neg = inc.map(w => ({ w, b: walletBalance(w.id) })).filter(x => x.b < 0);
+    const lend = S.debts.filter(d => d.kind === 'lend' && debtLeft(d) > 0), borrow = S.debts.filter(d => d.kind === 'borrow' && debtLeft(d) > 0);
+    const assets = sum(pos, x => x.b) + sum(lend, debtLeft), liab = -sum(neg, x => x.b) + sum(borrow, debtLeft), nw = assets - liab;
+    const prevEnd = addDays(curMonth() + '-01', -1), delta = nw - netWorth(prevEnd);
+    // nhóm tài sản theo loại ví
+    const groups = {}; pos.forEach(x => (groups[x.w.type] = groups[x.w.type] || []).push(x));
+    const gl = Object.entries(groups).map(([t, arr]) => ({ t, arr, v: sum(arr, x => x.b), color: arr[0].w.color })).sort((a, b) => b.v - a.v);
+    if (lend.length) gl.push({ t: 'lend', v: sum(lend, debtLeft), color: '#0ea5e9' });
+    const segColors = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#0ea5e9'];
+    gl.forEach((g, i) => g.c = segColors[i % segColors.length]);
+    const gName = t => t === 'lend' ? '🤝 Cho vay chưa thu' : `${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t}`;
+    const row = (icon, color, name, sub, v, cls, act) => `<button class="item" ${act || ''}>${icBox(icon, color)}<span class="mid"><div class="t">${esc(name)}</div>${sub ? `<div class="s">${sub}</div>` : ''}</span><span class="r ${cls || ''}">${money(v)}</span></button>`;
+    let h = shHead('Chi tiết tài sản ròng', null, '', 'Đóng');
+    h += `<div class="hero"><div class="lbl">Tài sản ròng</div><div class="big" style="margin-bottom:4px">${money(nw)}</div><div class="lbl" style="margin-bottom:12px">${delta >= 0 ? '▲' : '▼'} ${money(Math.abs(delta))} so với cuối tháng trước</div>
+      <div class="row"><div class="pill"><div class="lbl">Tổng tài sản</div><div class="v">${money(assets)}</div></div><div class="pill"><div class="lbl">Tổng nợ phải trả</div><div class="v">${money(-liab)}</div></div></div></div>`;
+    if (assets) h += `<div class="card"><h3>🍩 Cơ cấu tài sản</h3><div class="donut-wrap" style="width:170px">${donut(gl.map(g => ({ v: g.v, color: g.c })), 170, 24)}<div class="donut-c"><div><span class="muted small">Tài sản</span><b>${short(assets)}</b></div></div></div>
+      <div class="legend">${gl.map(g => `<div class="lg"><span class="dot" style="background:${g.c}"></span><span class="n">${gName(g.t)}</span><span class="p">${(g.v / assets * 100).toFixed(1)}%</span><span class="v">${money(g.v)}</span></div>`).join('')}</div></div>`;
+    h += `<div class="sec-t">➕ Tài sản · ${money(assets)}</div>`;
+    if (!pos.length && !lend.length) h += `<div class="list"><div class="item"><span class="mid muted">Chưa có tài sản dương</span></div></div>`;
+    for (const g of gl.filter(g => g.t !== 'lend')) h += `<div class="day-h"><span>${gName(g.t)}</span><span>${money(g.v)}</span></div><div class="list">${g.arr.sort((a, b) => b.b - a.b).map(x => row(x.w.icon, x.w.color, x.w.name, `${(x.b / assets * 100).toFixed(1)}% tổng tài sản`, x.b, '', `data-a="nwWallet" data-v="${x.w.id}"`)).join('')}</div>`;
+    if (lend.length) h += `<div class="day-h"><span>🤝 Cho vay chưa thu</span><span>${money(sum(lend, debtLeft))}</span></div><div class="list">${lend.map(d => row('📤', '#10b981', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải thu', debtLeft(d), 'inc', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
+    h += `<div class="sec-t">➖ Nợ phải trả · ${money(-liab)}</div>`;
+    if (!neg.length && !borrow.length) h += `<div class="list"><div class="item"><span class="mid">🎉 Không có khoản nợ nào</span></div></div>`;
+    if (neg.length) h += `<div class="list">${neg.map(x => row(x.w.icon, x.w.color, x.w.name, x.w.type === 'credit' ? 'Dư nợ thẻ' + (x.w.limit ? ` · hạn mức ${short(x.w.limit)}` : '') : 'Số dư âm', x.b, 'exp', `data-a="nwWallet" data-v="${x.w.id}"`)).join('')}</div>`;
+    if (borrow.length) h += `<div class="day-h"><span>📥 Khoản đi vay chưa trả</span><span>${money(-sum(borrow, debtLeft))}</span></div><div class="list">${borrow.map(d => row('📥', '#ef4444', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải trả', -debtLeft(d), 'exp', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
+    h += `<div class="card" style="margin-top:14px"><div class="stat"><span>Tổng tài sản</span><b>${money(assets)}</b></div><div class="stat"><span>− Tổng nợ phải trả</span><b class="exp">${money(liab)}</b></div>
+      <div class="stat"><span><b>= Tài sản ròng</b></span><b class="${nw >= 0 ? 'inc' : 'exp'}">${money(nw)}</b></div>${assets ? `<div class="stat"><span>Tỷ lệ nợ / tài sản</span><b class="${liab / assets > .4 ? 'exp' : ''}">${(liab / assets * 100).toFixed(1)}%</b></div>` : ''}</div>`;
+    if (exc.length) h += `<div class="sec-t">Không tính vào tổng</div><div class="list">${exc.map(w => row(w.icon, '#94a3b8', w.name, 'Đã tắt “Tính vào tổng”', walletBalance(w.id), '', `data-a="nwWallet" data-v="${w.id}"`)).join('')}</div>`;
+    h += `<p class="note">Tài sản ròng = số dư các ví + khoản cho vay chưa thu − dư nợ thẻ/ví âm − khoản đi vay chưa trả. Chạm từng dòng để xem chi tiết.</p>`;
+    return h;
+  }, {});
+}

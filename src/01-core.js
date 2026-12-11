@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -198,7 +198,12 @@ function walletBalance(wid, upto) {
   }
   return b;
 }
-function netWorth() { return sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id)); }
+function debtLeftAt(d, upto) { if (upto && d.date > upto) return 0; return Math.max(0, d.amount - sum((d.payments || []).filter(p => !upto || p.date <= upto), p => p.amount)); }
+/* Tài sản ròng = số dư các ví tính vào tổng + khoản cho vay chưa thu − khoản đi vay chưa trả */
+function netWorth(upto) {
+  const w = sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id, upto));
+  return w + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
+}
 
 function txInMonth(mk) { return S.transactions.filter(t => t.date.startsWith(mk)); }
 function monthStats(mk) {
