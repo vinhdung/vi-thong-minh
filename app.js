@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.2.3';
+const APP_VERSION = '1.2.4';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -1113,12 +1113,13 @@ function openDebt(id) {
     const left = debtLeft(d), b = d.kind === 'borrow';
     return shHead(esc(d.person), null, '', 'Đóng') + `<div class="card"><div class="stat"><span>${b ? 'Tôi vay' : 'Tôi cho vay'}</span><b>${money(d.amount)}</b></div><div class="stat"><span>Đã ${b ? 'trả' : 'thu về'}</span><b class="inc">${money(debtPaid(d))}</b></div>
       <div class="stat"><span>Còn lại</span><b class="exp">${money(left)}</b></div><div class="stat"><span>Ngày</span><span>${dshort(d.date)}</span></div>${d.due ? `<div class="stat"><span>Hạn</span><span>${dshort(d.due)}</span></div>` : ''}${d.note ? `<div class="stat"><span>Ghi chú</span><span>${esc(d.note)}</span></div>` : ''}</div>
-      ${left > 0 ? `<div class="sec-t">${b ? 'Ghi nhận trả nợ' : 'Ghi nhận thu nợ'}</div><div class="amount-box"><input id="amt" data-f="amount" data-money inputmode="numeric" value="${fmtInput(s.amount)}"></div>
+      <div class="grid2"><button class="btn sec sm" data-a="editDebt" data-id="${d.id}">✏️ Sửa khoản này</button><button class="btn danger sm" data-a="delDebt">🗑️ Xoá</button></div>
+      ${left > 0 ? `<div class="sec-t">${b ? 'Ghi nhận trả nợ' : 'Ghi nhận thu nợ'} (chỉ khi thực sự đã ${b ? 'trả' : 'nhận tiền'})</div><div class="amount-box"><input id="amt" data-f="amount" data-money inputmode="numeric" value="${fmtInput(s.amount)}"></div>
       <div class="sec-t">${b ? 'Trả từ ví' : 'Nhận vào ví'}</div>${walletPick('walletId', s.walletId, { none: true })}<div class="field">${frow('Ngày', `<input type="date" data-f="date" value="${s.date}">`)}</div>
       <button class="btn" data-a="addPayment">${b ? '💸 Ghi trả nợ' : '💰 Ghi thu nợ'}</button>` : '<div class="banner info"><span class="e">🎉</span><div>Khoản này đã tất toán.</div></div>'}
-      ${(d.payments || []).length ? `<div class="sec-t">Lịch sử</div><div class="list">${d.payments.map(p => `<div class="item"><span class="mid"><div class="t">${money(p.amount)}</div><div class="s">${dshort(p.date)}${p.walletId ? ' · ' + esc(wal(p.walletId).name) : ''}</div></span><button class="swipe-del" data-a="delPayment" data-v="${p.id}">Xoá</button></div>`).join('')}</div>` : ''}
-      <div class="grid2"><button class="btn sec sm" data-a="editDebt" data-id="${d.id}">✏️ Sửa</button><button class="btn danger sm" data-a="delDebt">🗑️ Xoá</button></div>`;
-  }, { id, amount: debtLeft(S.debts.find(x => x.id === id)), walletId: defaultWallet(), date: today() });
+      ${(d.payments || []).length ? `<div class="sec-t">Lịch sử</div><div class="list">${d.payments.map(p => `<div class="item"><span class="mid"><div class="t">${money(p.amount)}</div><div class="s">${dshort(p.date)}${p.walletId ? ' · ' + esc(wal(p.walletId).name) : ''}</div></span><button class="swipe-del" data-a="delPayment" data-v="${p.id}">Xoá</button></div>`).join('')}</div><p class="note">Ghi nhầm? Bấm <b>Xoá</b> ở lần trả tương ứng – giao dịch ví đi kèm cũng được xoá.</p>` : ''}
+`;
+  }, { id, amount: 0, walletId: null, date: today() });
 }
 
 // ---------- Chào mừng ----------
@@ -1481,7 +1482,8 @@ const A = {
     await save('debts', d); closeSheet(); if (SH.length) rerenderSheet(); UI.debtTab = d.kind; render(); toast('✅ Đã lưu');
   },
   addPayment: async () => {
-    const s = F(), d = S.debts.find(x => x.id === s.id); if (!(s.amount > 0)) return toast('Nhập số tiền');
+    const s = F(), d = S.debts.find(x => x.id === s.id); if (!(s.amount > 0)) return toast('Nhập số tiền đã ' + (d.kind === 'borrow' ? 'trả' : 'thu'));
+    if (!confirm(`Xác nhận ${d.kind === 'borrow' ? 'đã TRẢ cho' : 'đã THU từ'} ${d.person} ${moneyText(Math.min(s.amount, debtLeft(d)))}${s.walletId ? (d.kind === 'borrow' ? ' từ ví ' : ' vào ví ') + wal(s.walletId).name : ' (không ghi ví)'}?`)) return;
     const p = { id: uid(), date: s.date || today(), amount: Math.min(s.amount, debtLeft(d)), walletId: s.walletId || null };
     if (s.walletId && d.kind === 'borrow' && !(await walletWarnOk(s.walletId, p.amount))) return;
     if (s.walletId) { const tx = { id: uid(), type: d.kind === 'borrow' ? 'expense' : 'income', amount: p.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_out' : 'c_debt_in', date: p.date, note: (d.kind === 'borrow' ? 'Trả nợ ' : 'Thu nợ ') + d.person, debtId: d.id, createdAt: Date.now() }; await save('transactions', tx); p.txId = tx.id; }

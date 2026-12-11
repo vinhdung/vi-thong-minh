@@ -286,7 +286,8 @@ const A = {
     await save('debts', d); closeSheet(); if (SH.length) rerenderSheet(); UI.debtTab = d.kind; render(); toast('✅ Đã lưu');
   },
   addPayment: async () => {
-    const s = F(), d = S.debts.find(x => x.id === s.id); if (!(s.amount > 0)) return toast('Nhập số tiền');
+    const s = F(), d = S.debts.find(x => x.id === s.id); if (!(s.amount > 0)) return toast('Nhập số tiền đã ' + (d.kind === 'borrow' ? 'trả' : 'thu'));
+    if (!confirm(`Xác nhận ${d.kind === 'borrow' ? 'đã TRẢ cho' : 'đã THU từ'} ${d.person} ${moneyText(Math.min(s.amount, debtLeft(d)))}${s.walletId ? (d.kind === 'borrow' ? ' từ ví ' : ' vào ví ') + wal(s.walletId).name : ' (không ghi ví)'}?`)) return;
     const p = { id: uid(), date: s.date || today(), amount: Math.min(s.amount, debtLeft(d)), walletId: s.walletId || null };
     if (s.walletId && d.kind === 'borrow' && !(await walletWarnOk(s.walletId, p.amount))) return;
     if (s.walletId) { const tx = { id: uid(), type: d.kind === 'borrow' ? 'expense' : 'income', amount: p.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_out' : 'c_debt_in', date: p.date, note: (d.kind === 'borrow' ? 'Trả nợ ' : 'Thu nợ ') + d.person, debtId: d.id, createdAt: Date.now() }; await save('transactions', tx); p.txId = tx.id; }
