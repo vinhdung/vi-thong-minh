@@ -151,8 +151,8 @@ const PAGES = {
       <li>Từ nay mở app bằng biểu tượng <b>Ví Thông Minh</b> trên màn hình chính – chạy toàn màn hình và hoạt động offline.</li></ol>
       <p class="note">⚠️ Quan trọng: dữ liệu trong app cài trên màn hình chính <b>tách riêng</b> với dữ liệu khi mở bằng Safari. Hãy chỉ dùng bản đã cài.</p></div>
     <div class="card"><h3>💾 Sao lưu an toàn với iCloud Drive</h3><ol class="steps">
-      <li>Vào <b>Tiện ích → Sao lưu ra file</b>.</li><li>Trong bảng chia sẻ, chọn <b>Lưu vào Tệp</b> → <b>iCloud Drive</b> → thư mục (ví dụ “Ví Thông Minh”).</li>
-      <li>Khi đổi máy hoặc lỡ xoá app: cài lại, chọn <b>Khôi phục từ file</b>.</li></ol>
+      <li>Vào <b>Tiện ích → Sao lưu mã hoá</b>, đặt mật khẩu (tối thiểu 8 ký tự) → <b>Mã hoá dữ liệu</b> → <b>Lưu file</b>.</li><li>Trong bảng chia sẻ, chọn <b>Lưu vào Tệp</b> → <b>iCloud Drive</b> → thư mục (ví dụ “Ví Thông Minh”).</li>
+      <li>Khi đổi máy hoặc lỡ xoá app: cài lại, chọn <b>Khôi phục từ file</b> và nhập mật khẩu sao lưu.</li></ol>
       <p class="note">App sẽ tự nhắc khi quá số ngày chưa sao lưu (chỉnh trong Cài đặt).</p></div>
     <div class="card"><h3>🔔 Nhắc ghi chép bằng thông báo (Phím tắt)</h3>
       <p class="note" style="padding:0 0 6px">iOS chưa cho ứng dụng web tự đặt lịch thông báo khi không có máy chủ. Cách thay thế 1 phút:</p><ol class="steps">

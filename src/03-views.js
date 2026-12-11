@@ -213,9 +213,9 @@ function viewMore() {
     ['debts', '🤝', 'Vay nợ', '#ec4899'], ['categories', '🏷️', 'Danh mục', '#06b6d4'], ['settings', '⚙️', 'Cài đặt', '#64748b'], ['guide', '📖', 'Hướng dẫn', '#ef4444']];
   out += `<div class="grid4" style="margin-bottom:14px">${tiles.map(([p, i, l, c]) => `<button class="tile" data-a="go" data-v="${p}">${icBox(i, c)}${l}</button>`).join('')}</div>`;
   out += `<div class="sec-t">Dữ liệu</div><div class="list">
-    <button class="item chev" data-a="backup">${icBox('💾', '#10b981')}<span class="mid"><div class="t">Sao lưu ra file (iCloud Drive)</div><div class="s">${S.settings.lastBackup ? 'Lần cuối: ' + new Date(S.settings.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào'}</div></span></button>
+    <button class="item chev" data-a="backup">${icBox('💾', '#10b981')}<span class="mid"><div class="t">Sao lưu mã hoá (iCloud Drive)</div><div class="s">${S.settings.lastBackup ? 'Lần cuối: ' + new Date(S.settings.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào'}</div></span></button>
     <button class="item chev" data-a="restore">${icBox('📥', '#3b82f6')}<span class="mid"><div class="t">Khôi phục từ file sao lưu</div><div class="s">Chọn file .json đã lưu</div></span></button>
-    <button class="item chev" data-a="exportExcel">${icBox('📊', '#16a34a')}<span class="mid"><div class="t">Xuất báo cáo Excel</div><div class="s">Giao dịch, ví, tổng hợp tháng, danh mục, vay nợ</div></span></button></div>`;
+    <button class="item chev" data-a="exportExcel">${icBox('📊', '#16a34a')}<span class="mid"><div class="t">Xuất báo cáo Excel</div><div class="s">⚠️ File Excel không mã hoá – chỉ xuất khi cần, xoá sau khi dùng</div></span></button></div>`;
   out += `<div class="sec-t">Sắp ra mắt</div><div class="list">
     <div class="item">${icBox('📈', '#94a3b8')}<span class="mid"><div class="t">Danh mục đầu tư</div><div class="s">Cổ phiếu, vàng, chứng chỉ quỹ</div></span><span class="badge">Sau MVP</span></div>
     <div class="item">${icBox('🏦', '#94a3b8')}<span class="mid"><div class="t">Nhập sao kê ngân hàng</div><div class="s">Nhập file CSV/Excel từ ngân hàng</div></span><span class="badge">Sau MVP</span></div></div>`;

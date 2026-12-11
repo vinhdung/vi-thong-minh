@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -111,7 +111,7 @@ const DEFAULT_SETTINGS = {
   rule: { needs: 50, wants: 30, savings: 20 },
   catBudgets: {}, pinHash: null, pinSalt: null, bioId: null, lockAfter: 1,
   remindDaily: true, remindHour: 20, lastBackup: null, backupEvery: 7, hideAmounts: false,
-  onboarded: false, lastWalletId: null, installedHintDismissed: false, createdAt: null
+  onboarded: false, lastWalletId: null, bkPass: null, installedHintDismissed: false, createdAt: null
 };
 
 function defaultCategories() {
@@ -429,27 +429,48 @@ function exportExcel() {
 
 // ================= Sao lưu / khôi phục =================
 function backupData() {
-  const settings = Object.assign({}, S.settings); delete settings.pinHash; delete settings.pinSalt; delete settings.bioId;
+  const settings = Object.assign({}, S.settings); delete settings.pinHash; delete settings.pinSalt; delete settings.bioId; delete settings.bkPass;
   return { app: 'vi-thong-minh', schema: 1, version: APP_VERSION, exportedAt: new Date().toISOString(),
     data: { wallets: S.wallets, categories: S.categories, transactions: S.transactions, goals: S.goals, recurring: S.recurring, debts: S.debts, settings } };
 }
-async function exportBackup() {
-  const blob = new Blob([JSON.stringify(backupData())], { type: 'application/json' });
-  const ok = await shareFile(blob, `ViThongMinh-backup-${today().replace(/-/g, '')}.json`, 'Sao lưu dữ liệu');
-  if (ok) { S.settings.lastBackup = new Date().toISOString(); await saveSettings(); render(); toast('✅ Đã tạo bản sao lưu'); }
+// ---------- Mã hoá AES-256-GCM, khoá dẫn xuất PBKDF2-SHA256 ----------
+const KDF_ITER = 310000;
+function toB64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function fromB64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+async function deriveKey(pass, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
+async function encryptBackup(pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(pass, salt, KDF_ITER);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(backupData()))));
+  return { app: 'vi-thong-minh', format: 'encrypted', v: 1, alg: 'AES-256-GCM', kdf: 'PBKDF2-SHA256', iter: KDF_ITER, salt: toB64(salt), iv: toB64(iv), exportedAt: new Date().toISOString(), data: toB64(ct) };
+}
+async function decryptBackup(obj, pass) {
+  const key = await deriveKey(pass, fromB64(obj.salt), obj.iter || KDF_ITER);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(obj.iv) }, key, fromB64(obj.data));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function exportBackup() { openBackupSheet(); }
 async function importBackup(file) {
   let obj;
   try { obj = JSON.parse(await file.text()); } catch (e) { toast('❌ File không hợp lệ'); return; }
-  if (!obj || obj.app !== 'vi-thong-minh' || !obj.data) { toast('❌ Không phải file sao lưu Ví Thông Minh'); return; }
+  if (!obj || obj.app !== 'vi-thong-minh') { toast('❌ Không phải file sao lưu Ví Thông Minh'); return; }
+  if (obj.format === 'encrypted') { openRestoreSheet(obj); return; }
+  if (!obj.data) { toast('❌ File sao lưu bị hỏng'); return; }
+  applyBackup(obj);
+}
+async function applyBackup(obj) {
   const n = (obj.data.transactions || []).length;
-  if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nToàn bộ dữ liệu hiện tại sẽ bị THAY THẾ.`)) return;
-  const keep = { pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId };
+  if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nToàn bộ dữ liệu hiện tại sẽ bị THAY THẾ.`)) return false;
+  const keep = { pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass };
   for (const s of STORES) await DB.clear(s);
   for (const s of ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts']) await DB.bulk(s, obj.data[s] || []);
   await DB.put('kv', Object.assign({}, DEFAULT_SETTINGS, obj.data.settings || {}, keep, { id: 'settings', onboarded: true }));
   await loadAll(); applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; render();
   toast(`✅ Đã khôi phục ${n} giao dịch`);
+  return true;
 }
 async function shareFile(blob, name, title) {
   const file = new File([blob], name, { type: blob.type });
@@ -674,9 +695,9 @@ function viewMore() {
     ['debts', '🤝', 'Vay nợ', '#ec4899'], ['categories', '🏷️', 'Danh mục', '#06b6d4'], ['settings', '⚙️', 'Cài đặt', '#64748b'], ['guide', '📖', 'Hướng dẫn', '#ef4444']];
   out += `<div class="grid4" style="margin-bottom:14px">${tiles.map(([p, i, l, c]) => `<button class="tile" data-a="go" data-v="${p}">${icBox(i, c)}${l}</button>`).join('')}</div>`;
   out += `<div class="sec-t">Dữ liệu</div><div class="list">
-    <button class="item chev" data-a="backup">${icBox('💾', '#10b981')}<span class="mid"><div class="t">Sao lưu ra file (iCloud Drive)</div><div class="s">${S.settings.lastBackup ? 'Lần cuối: ' + new Date(S.settings.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào'}</div></span></button>
+    <button class="item chev" data-a="backup">${icBox('💾', '#10b981')}<span class="mid"><div class="t">Sao lưu mã hoá (iCloud Drive)</div><div class="s">${S.settings.lastBackup ? 'Lần cuối: ' + new Date(S.settings.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào'}</div></span></button>
     <button class="item chev" data-a="restore">${icBox('📥', '#3b82f6')}<span class="mid"><div class="t">Khôi phục từ file sao lưu</div><div class="s">Chọn file .json đã lưu</div></span></button>
-    <button class="item chev" data-a="exportExcel">${icBox('📊', '#16a34a')}<span class="mid"><div class="t">Xuất báo cáo Excel</div><div class="s">Giao dịch, ví, tổng hợp tháng, danh mục, vay nợ</div></span></button></div>`;
+    <button class="item chev" data-a="exportExcel">${icBox('📊', '#16a34a')}<span class="mid"><div class="t">Xuất báo cáo Excel</div><div class="s">⚠️ File Excel không mã hoá – chỉ xuất khi cần, xoá sau khi dùng</div></span></button></div>`;
   out += `<div class="sec-t">Sắp ra mắt</div><div class="list">
     <div class="item">${icBox('📈', '#94a3b8')}<span class="mid"><div class="t">Danh mục đầu tư</div><div class="s">Cổ phiếu, vàng, chứng chỉ quỹ</div></span><span class="badge">Sau MVP</span></div>
     <div class="item">${icBox('🏦', '#94a3b8')}<span class="mid"><div class="t">Nhập sao kê ngân hàng</div><div class="s">Nhập file CSV/Excel từ ngân hàng</div></span><span class="badge">Sau MVP</span></div></div>`;
@@ -836,8 +857,8 @@ const PAGES = {
       <li>Từ nay mở app bằng biểu tượng <b>Ví Thông Minh</b> trên màn hình chính – chạy toàn màn hình và hoạt động offline.</li></ol>
       <p class="note">⚠️ Quan trọng: dữ liệu trong app cài trên màn hình chính <b>tách riêng</b> với dữ liệu khi mở bằng Safari. Hãy chỉ dùng bản đã cài.</p></div>
     <div class="card"><h3>💾 Sao lưu an toàn với iCloud Drive</h3><ol class="steps">
-      <li>Vào <b>Tiện ích → Sao lưu ra file</b>.</li><li>Trong bảng chia sẻ, chọn <b>Lưu vào Tệp</b> → <b>iCloud Drive</b> → thư mục (ví dụ “Ví Thông Minh”).</li>
-      <li>Khi đổi máy hoặc lỡ xoá app: cài lại, chọn <b>Khôi phục từ file</b>.</li></ol>
+      <li>Vào <b>Tiện ích → Sao lưu mã hoá</b>, đặt mật khẩu (tối thiểu 8 ký tự) → <b>Mã hoá dữ liệu</b> → <b>Lưu file</b>.</li><li>Trong bảng chia sẻ, chọn <b>Lưu vào Tệp</b> → <b>iCloud Drive</b> → thư mục (ví dụ “Ví Thông Minh”).</li>
+      <li>Khi đổi máy hoặc lỡ xoá app: cài lại, chọn <b>Khôi phục từ file</b> và nhập mật khẩu sao lưu.</li></ol>
       <p class="note">App sẽ tự nhắc khi quá số ngày chưa sao lưu (chỉnh trong Cài đặt).</p></div>
     <div class="card"><h3>🔔 Nhắc ghi chép bằng thông báo (Phím tắt)</h3>
       <p class="note" style="padding:0 0 6px">iOS chưa cho ứng dụng web tự đặt lịch thông báo khi không có máy chủ. Cách thay thế 1 phút:</p><ol class="steps">
@@ -1136,6 +1157,29 @@ function openNetWorth() {
     return h;
   }, {});
 }
+
+// ---------- Sao lưu mã hoá ----------
+function openBackupSheet() {
+  const rem = S.settings.bkPass || '';
+  openSheet(s => {
+    let h = shHead('Sao lưu mã hoá', null, '', 'Đóng');
+    if (s.blob) return h + `<div class="card" style="text-align:center"><div style="font-size:46px">🔒</div><h3 style="justify-content:center">Đã mã hoá xong</h3>
+      <div class="muted small">AES-256-GCM · ${esc(s.name)}</div></div>
+      <button class="btn" data-a="bkSave">💾 Lưu file (chọn “Lưu vào Tệp” → iCloud Drive)</button>
+      <p class="note">File này chỉ mở được bằng mật khẩu sao lưu của bạn, kể cả khi bị lộ ra ngoài.</p>`;
+    if (s.useRem) h += `<div class="banner info"><span class="e">🔑</span><div>Dùng mật khẩu sao lưu đã ghi nhớ trên máy này.</div><button class="x" data-a="bkChange">Đổi</button></div>`;
+    else h += `<div class="field">${frow('Mật khẩu', `<input type="password" data-f="p1" value="${esc(s.p1)}" placeholder="Tối thiểu 8 ký tự" autocomplete="new-password">`)}
+      ${frow('Nhập lại', `<input type="password" data-f="p2" value="${esc(s.p2)}" placeholder="Nhập lại mật khẩu" autocomplete="new-password">`)}
+      ${frow('Ghi nhớ trên máy', `<label class="switch"><input type="checkbox" data-f="remember" ${s.remember ? 'checked' : ''}><span></span></label>`)}</div>
+      <p class="note">⚠️ <b>Quên mật khẩu = không khôi phục được file.</b> Hãy ghi mật khẩu ở nơi an toàn (ví dụ ứng dụng Mật khẩu của iPhone). Không dùng lại mật khẩu ngân hàng.<br>“Ghi nhớ trên máy” giúp lần sau sao lưu nhanh; mật khẩu chỉ lưu trong máy này, không nằm trong file sao lưu.</p>`;
+    return h + `<button class="btn" data-a="bkEncrypt">🔒 Mã hoá dữ liệu</button>`;
+  }, { p1: '', p2: '', remember: true, useRem: !!rem, blob: null, name: '' });
+}
+function openRestoreSheet(obj) {
+  openSheet(s => shHead('Mở file sao lưu', null, '', 'Huỷ') + `<div class="card"><div class="stat"><span>Ngày sao lưu</span><b>${new Date(s.obj.exportedAt).toLocaleString('vi-VN')}</b></div><div class="stat"><span>Mã hoá</span><b>${esc(s.obj.alg || 'AES-256-GCM')}</b></div></div>
+    <div class="field">${frow('Mật khẩu', `<input type="password" data-f="p" value="${esc(s.p)}" placeholder="Mật khẩu sao lưu" autocomplete="current-password">`)}</div>
+    <button class="btn" data-a="bkOpen">🔓 Giải mã & khôi phục</button>`, { obj, p: S.settings.bkPass || '' });
+}
 // ================= Khoá PIN / Face ID =================
 const LK = { mode: null, buf: '', first: '', onDone: null, hiddenAt: 0 };
 async function hashPin(pin, salt) {
@@ -1271,6 +1315,35 @@ const A = {
   txFilter: d => { UI.txFilter = d.v; render(); }, txWallet: d => { UI.txWallet = UI.txWallet === d.v ? '' : d.v; render(); }, txCat: d => { UI.txCat = d.v; render(); },
   repType: d => { UI.repType = d.v; render(); }, repCat: d => { UI.txCat = d.v; UI.txFilter = 'all'; setTab('tx'); },
   backup: () => exportBackup(), exportExcel: () => exportExcel(),
+  bkChange: () => { const s = F(); s.useRem = false; rerenderSheet(); },
+  bkEncrypt: async () => {
+    const s = F(); let pass;
+    if (s.useRem) pass = S.settings.bkPass;
+    else {
+      if ((s.p1 || '').length < 8) return toast('Mật khẩu cần tối thiểu 8 ký tự');
+      if (s.p1 !== s.p2) return toast('Hai lần nhập mật khẩu không khớp');
+      pass = s.p1;
+    }
+    if (!crypto.subtle) return toast('Thiết bị không hỗ trợ mã hoá (cần mở qua https)');
+    toast('🔐 Đang mã hoá...');
+    try {
+      const enc = await encryptBackup(pass);
+      if (!s.useRem) { S.settings.bkPass = s.remember ? pass : null; await saveSettings(); }
+      s.blob = new Blob([JSON.stringify(enc)], { type: 'application/json' });
+      s.name = `ViThongMinh-backup-${today().replace(/-/g, '')}-mahoa.json`; rerenderSheet();
+    } catch (e) { toast('❌ Lỗi mã hoá: ' + (e.message || e)); }
+  },
+  bkSave: async () => {
+    const s = F(); const ok = await shareFile(s.blob, s.name, 'Sao lưu Ví Thông Minh');
+    if (ok) { S.settings.lastBackup = new Date().toISOString(); await saveSettings(); closeSheet(); render(); toast('✅ Đã tạo bản sao lưu mã hoá'); }
+  },
+  bkOpen: async () => {
+    const s = F(); if (!s.p) return toast('Nhập mật khẩu');
+    toast('🔓 Đang giải mã...');
+    let obj; try { obj = await decryptBackup(s.obj, s.p); } catch (e) { return toast('❌ Sai mật khẩu hoặc file bị hỏng', 3000); }
+    if (!obj?.data) return toast('❌ File sao lưu bị hỏng');
+    await applyBackup(obj);
+  },
   restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && importBackup(i.files[0]); i.click(); },
   // Ngân sách
   setMethod: async d => { S.settings.method = d.v; await saveSettings(); render(); },

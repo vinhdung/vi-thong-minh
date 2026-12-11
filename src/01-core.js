@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -111,7 +111,7 @@ const DEFAULT_SETTINGS = {
   rule: { needs: 50, wants: 30, savings: 20 },
   catBudgets: {}, pinHash: null, pinSalt: null, bioId: null, lockAfter: 1,
   remindDaily: true, remindHour: 20, lastBackup: null, backupEvery: 7, hideAmounts: false,
-  onboarded: false, lastWalletId: null, installedHintDismissed: false, createdAt: null
+  onboarded: false, lastWalletId: null, bkPass: null, installedHintDismissed: false, createdAt: null
 };
 
 function defaultCategories() {

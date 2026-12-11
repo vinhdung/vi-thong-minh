@@ -119,27 +119,48 @@ function exportExcel() {
 
 // ================= Sao lưu / khôi phục =================
 function backupData() {
-  const settings = Object.assign({}, S.settings); delete settings.pinHash; delete settings.pinSalt; delete settings.bioId;
+  const settings = Object.assign({}, S.settings); delete settings.pinHash; delete settings.pinSalt; delete settings.bioId; delete settings.bkPass;
   return { app: 'vi-thong-minh', schema: 1, version: APP_VERSION, exportedAt: new Date().toISOString(),
     data: { wallets: S.wallets, categories: S.categories, transactions: S.transactions, goals: S.goals, recurring: S.recurring, debts: S.debts, settings } };
 }
-async function exportBackup() {
-  const blob = new Blob([JSON.stringify(backupData())], { type: 'application/json' });
-  const ok = await shareFile(blob, `ViThongMinh-backup-${today().replace(/-/g, '')}.json`, 'Sao lưu dữ liệu');
-  if (ok) { S.settings.lastBackup = new Date().toISOString(); await saveSettings(); render(); toast('✅ Đã tạo bản sao lưu'); }
+// ---------- Mã hoá AES-256-GCM, khoá dẫn xuất PBKDF2-SHA256 ----------
+const KDF_ITER = 310000;
+function toB64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function fromB64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+async function deriveKey(pass, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
+async function encryptBackup(pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(pass, salt, KDF_ITER);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(backupData()))));
+  return { app: 'vi-thong-minh', format: 'encrypted', v: 1, alg: 'AES-256-GCM', kdf: 'PBKDF2-SHA256', iter: KDF_ITER, salt: toB64(salt), iv: toB64(iv), exportedAt: new Date().toISOString(), data: toB64(ct) };
+}
+async function decryptBackup(obj, pass) {
+  const key = await deriveKey(pass, fromB64(obj.salt), obj.iter || KDF_ITER);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(obj.iv) }, key, fromB64(obj.data));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function exportBackup() { openBackupSheet(); }
 async function importBackup(file) {
   let obj;
   try { obj = JSON.parse(await file.text()); } catch (e) { toast('❌ File không hợp lệ'); return; }
-  if (!obj || obj.app !== 'vi-thong-minh' || !obj.data) { toast('❌ Không phải file sao lưu Ví Thông Minh'); return; }
+  if (!obj || obj.app !== 'vi-thong-minh') { toast('❌ Không phải file sao lưu Ví Thông Minh'); return; }
+  if (obj.format === 'encrypted') { openRestoreSheet(obj); return; }
+  if (!obj.data) { toast('❌ File sao lưu bị hỏng'); return; }
+  applyBackup(obj);
+}
+async function applyBackup(obj) {
   const n = (obj.data.transactions || []).length;
-  if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nToàn bộ dữ liệu hiện tại sẽ bị THAY THẾ.`)) return;
-  const keep = { pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId };
+  if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nToàn bộ dữ liệu hiện tại sẽ bị THAY THẾ.`)) return false;
+  const keep = { pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass };
   for (const s of STORES) await DB.clear(s);
   for (const s of ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts']) await DB.bulk(s, obj.data[s] || []);
   await DB.put('kv', Object.assign({}, DEFAULT_SETTINGS, obj.data.settings || {}, keep, { id: 'settings', onboarded: true }));
   await loadAll(); applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; render();
   toast(`✅ Đã khôi phục ${n} giao dịch`);
+  return true;
 }
 async function shareFile(blob, name, title) {
   const file = new File([blob], name, { type: blob.type });

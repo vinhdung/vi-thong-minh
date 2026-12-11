@@ -275,3 +275,26 @@ function openNetWorth() {
     return h;
   }, {});
 }
+
+// ---------- Sao lưu mã hoá ----------
+function openBackupSheet() {
+  const rem = S.settings.bkPass || '';
+  openSheet(s => {
+    let h = shHead('Sao lưu mã hoá', null, '', 'Đóng');
+    if (s.blob) return h + `<div class="card" style="text-align:center"><div style="font-size:46px">🔒</div><h3 style="justify-content:center">Đã mã hoá xong</h3>
+      <div class="muted small">AES-256-GCM · ${esc(s.name)}</div></div>
+      <button class="btn" data-a="bkSave">💾 Lưu file (chọn “Lưu vào Tệp” → iCloud Drive)</button>
+      <p class="note">File này chỉ mở được bằng mật khẩu sao lưu của bạn, kể cả khi bị lộ ra ngoài.</p>`;
+    if (s.useRem) h += `<div class="banner info"><span class="e">🔑</span><div>Dùng mật khẩu sao lưu đã ghi nhớ trên máy này.</div><button class="x" data-a="bkChange">Đổi</button></div>`;
+    else h += `<div class="field">${frow('Mật khẩu', `<input type="password" data-f="p1" value="${esc(s.p1)}" placeholder="Tối thiểu 8 ký tự" autocomplete="new-password">`)}
+      ${frow('Nhập lại', `<input type="password" data-f="p2" value="${esc(s.p2)}" placeholder="Nhập lại mật khẩu" autocomplete="new-password">`)}
+      ${frow('Ghi nhớ trên máy', `<label class="switch"><input type="checkbox" data-f="remember" ${s.remember ? 'checked' : ''}><span></span></label>`)}</div>
+      <p class="note">⚠️ <b>Quên mật khẩu = không khôi phục được file.</b> Hãy ghi mật khẩu ở nơi an toàn (ví dụ ứng dụng Mật khẩu của iPhone). Không dùng lại mật khẩu ngân hàng.<br>“Ghi nhớ trên máy” giúp lần sau sao lưu nhanh; mật khẩu chỉ lưu trong máy này, không nằm trong file sao lưu.</p>`;
+    return h + `<button class="btn" data-a="bkEncrypt">🔒 Mã hoá dữ liệu</button>`;
+  }, { p1: '', p2: '', remember: true, useRem: !!rem, blob: null, name: '' });
+}
+function openRestoreSheet(obj) {
+  openSheet(s => shHead('Mở file sao lưu', null, '', 'Huỷ') + `<div class="card"><div class="stat"><span>Ngày sao lưu</span><b>${new Date(s.obj.exportedAt).toLocaleString('vi-VN')}</b></div><div class="stat"><span>Mã hoá</span><b>${esc(s.obj.alg || 'AES-256-GCM')}</b></div></div>
+    <div class="field">${frow('Mật khẩu', `<input type="password" data-f="p" value="${esc(s.p)}" placeholder="Mật khẩu sao lưu" autocomplete="current-password">`)}</div>
+    <button class="btn" data-a="bkOpen">🔓 Giải mã & khôi phục</button>`, { obj, p: S.settings.bkPass || '' });
+}

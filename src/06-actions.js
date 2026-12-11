@@ -133,6 +133,35 @@ const A = {
   txFilter: d => { UI.txFilter = d.v; render(); }, txWallet: d => { UI.txWallet = UI.txWallet === d.v ? '' : d.v; render(); }, txCat: d => { UI.txCat = d.v; render(); },
   repType: d => { UI.repType = d.v; render(); }, repCat: d => { UI.txCat = d.v; UI.txFilter = 'all'; setTab('tx'); },
   backup: () => exportBackup(), exportExcel: () => exportExcel(),
+  bkChange: () => { const s = F(); s.useRem = false; rerenderSheet(); },
+  bkEncrypt: async () => {
+    const s = F(); let pass;
+    if (s.useRem) pass = S.settings.bkPass;
+    else {
+      if ((s.p1 || '').length < 8) return toast('Mật khẩu cần tối thiểu 8 ký tự');
+      if (s.p1 !== s.p2) return toast('Hai lần nhập mật khẩu không khớp');
+      pass = s.p1;
+    }
+    if (!crypto.subtle) return toast('Thiết bị không hỗ trợ mã hoá (cần mở qua https)');
+    toast('🔐 Đang mã hoá...');
+    try {
+      const enc = await encryptBackup(pass);
+      if (!s.useRem) { S.settings.bkPass = s.remember ? pass : null; await saveSettings(); }
+      s.blob = new Blob([JSON.stringify(enc)], { type: 'application/json' });
+      s.name = `ViThongMinh-backup-${today().replace(/-/g, '')}-mahoa.json`; rerenderSheet();
+    } catch (e) { toast('❌ Lỗi mã hoá: ' + (e.message || e)); }
+  },
+  bkSave: async () => {
+    const s = F(); const ok = await shareFile(s.blob, s.name, 'Sao lưu Ví Thông Minh');
+    if (ok) { S.settings.lastBackup = new Date().toISOString(); await saveSettings(); closeSheet(); render(); toast('✅ Đã tạo bản sao lưu mã hoá'); }
+  },
+  bkOpen: async () => {
+    const s = F(); if (!s.p) return toast('Nhập mật khẩu');
+    toast('🔓 Đang giải mã...');
+    let obj; try { obj = await decryptBackup(s.obj, s.p); } catch (e) { return toast('❌ Sai mật khẩu hoặc file bị hỏng', 3000); }
+    if (!obj?.data) return toast('❌ File sao lưu bị hỏng');
+    await applyBackup(obj);
+  },
   restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && importBackup(i.files[0]); i.click(); },
   // Ngân sách
   setMethod: async d => { S.settings.method = d.v; await saveSettings(); render(); },
