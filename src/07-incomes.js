@@ -102,7 +102,7 @@ function occRow(o) {
 }
 PAGES.incomes = function () {
   const r = UI.incRange, sm = incomeSummary(r);
-  let out = hdr('Thu nhập dự kiến', { right: `<button class="iconbtn" data-a="editInc">＋</button>` });
+  let out = hdr('Expected Income', { right: `<button class="iconbtn" data-a="editInc">＋</button>` });
   out += `<div class="seg">${Object.entries(INC_RANGES).map(([k, l]) => `<button class="${r === k ? 'on' : ''}" data-a="incRange" data-v="${k}">${l}</button>`).join('')}</div>`;
   const nw = netWorth();
   out += `<div class="hero" style="background:linear-gradient(135deg,#059669,#0ea5e9 60%,#6366f1)"><div class="lbl">Sẽ về đến ${dshort(sm.to)} · mức thận trọng</div><div class="big">${money(sm.safe)}</div>
@@ -134,11 +134,9 @@ PAGES.incomes = function () {
 };
 function incomeHomeCard() {
   const sm = incomeSummary('month');
-  if (!sm.occ.length && !S.incomes.length) return `<button class="card" style="display:block;width:100%;text-align:left" data-a="go" data-v="incomes"><h3>📥 Thu nhập dự kiến <span class="more">Thiết lập ›</span></h3><div class="muted small">Khai báo lương, thưởng, tiền đề tài... để biết trước tiền sẽ về và lập ngân sách chính xác.</div></button>`;
-  const next = sm.open.slice(0, 3);
-  return `<div class="card"><h3>📥 Thu nhập dự kiến tháng này <button class="more" data-a="go" data-v="incomes">Chi tiết ›</button></h3>
-    <div class="grid2"><div><div class="muted small">Còn sẽ về (thận trọng)</div><b class="inc">${money(sm.safe)}</b></div><div style="text-align:right"><div class="muted small">Lạc quan</div><b>${money(sm.all)}</b></div></div>
-    ${next.map(o => occRow(o).replace('class="item"', 'class="item" style="padding:8px 0"')).join('')}</div>`;
+  if (!sm.occ.length && !S.incomes.length) return `<button class="card" style="display:block;width:100%;text-align:left" data-a="go" data-v="incomes"><h3>📥 Expected Income <span class="more">Thiết lập ›</span></h3><div class="muted small">Khai báo lương, thưởng, tiền đề tài... để biết trước tiền sẽ về và lập ngân sách chính xác.</div></button>`;
+  return `<button class="card" style="display:block;width:100%;text-align:left" data-a="go" data-v="incomes"><h3>📥 Expected Income <span class="more">Chi tiết ›</span></h3>
+    <div class="grid2"><div><div class="muted small">Tháng này · thận trọng</div><b class="inc">${money(sm.safe)}</b></div><div style="text-align:right"><div class="muted small">Lạc quan</div><b>${money(sm.all)}</b></div></div></button>`;
 }
 
 // ---------- Form khoản thu dự kiến ----------

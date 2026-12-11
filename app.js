@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -708,7 +708,7 @@ function viewReport() {
 function viewMore() {
   let out = hdr('Tiện ích');
   const tiles = [['wallets', '👛', 'Ví & tài khoản', '#4f46e5'], ['budget', '🎯', 'Ngân sách', '#8b5cf6'], ['goals', '🏆', 'Mục tiêu', '#f59e0b'], ['recurring', '🔁', 'Định kỳ', '#10b981'],
-    ['debts', '🤝', 'Vay nợ', '#ec4899'], ['incomes', '📥', 'Thu dự kiến', '#059669'], ['categories', '🏷️', 'Danh mục', '#06b6d4'], ['settings', '⚙️', 'Cài đặt', '#64748b'], ['guide', '📖', 'Hướng dẫn', '#ef4444']];
+    ['debts', '🤝', 'Vay nợ', '#ec4899'], ['incomes', '📥', 'Expected Income', '#059669'], ['categories', '🏷️', 'Danh mục', '#06b6d4'], ['settings', '⚙️', 'Cài đặt', '#64748b'], ['guide', '📖', 'Hướng dẫn', '#ef4444']];
   out += `<div class="grid4" style="margin-bottom:14px">${tiles.map(([p, i, l, c]) => `<button class="tile" data-a="go" data-v="${p}">${icBox(i, c)}${l}</button>`).join('')}</div>`;
   out += `<div class="sec-t">Dữ liệu</div><div class="list">
     <button class="item chev" data-a="backup">${icBox('💾', '#10b981')}<span class="mid"><div class="t">Sao lưu mã hoá (iCloud Drive)</div><div class="s">${S.settings.lastBackup ? 'Lần cuối: ' + new Date(S.settings.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào'}</div></span></button>
@@ -1685,7 +1685,7 @@ function occRow(o) {
 }
 PAGES.incomes = function () {
   const r = UI.incRange, sm = incomeSummary(r);
-  let out = hdr('Thu nhập dự kiến', { right: `<button class="iconbtn" data-a="editInc">＋</button>` });
+  let out = hdr('Expected Income', { right: `<button class="iconbtn" data-a="editInc">＋</button>` });
   out += `<div class="seg">${Object.entries(INC_RANGES).map(([k, l]) => `<button class="${r === k ? 'on' : ''}" data-a="incRange" data-v="${k}">${l}</button>`).join('')}</div>`;
   const nw = netWorth();
   out += `<div class="hero" style="background:linear-gradient(135deg,#059669,#0ea5e9 60%,#6366f1)"><div class="lbl">Sẽ về đến ${dshort(sm.to)} · mức thận trọng</div><div class="big">${money(sm.safe)}</div>
@@ -1717,11 +1717,9 @@ PAGES.incomes = function () {
 };
 function incomeHomeCard() {
   const sm = incomeSummary('month');
-  if (!sm.occ.length && !S.incomes.length) return `<button class="card" style="display:block;width:100%;text-align:left" data-a="go" data-v="incomes"><h3>📥 Thu nhập dự kiến <span class="more">Thiết lập ›</span></h3><div class="muted small">Khai báo lương, thưởng, tiền đề tài... để biết trước tiền sẽ về và lập ngân sách chính xác.</div></button>`;
-  const next = sm.open.slice(0, 3);
-  return `<div class="card"><h3>📥 Thu nhập dự kiến tháng này <button class="more" data-a="go" data-v="incomes">Chi tiết ›</button></h3>
-    <div class="grid2"><div><div class="muted small">Còn sẽ về (thận trọng)</div><b class="inc">${money(sm.safe)}</b></div><div style="text-align:right"><div class="muted small">Lạc quan</div><b>${money(sm.all)}</b></div></div>
-    ${next.map(o => occRow(o).replace('class="item"', 'class="item" style="padding:8px 0"')).join('')}</div>`;
+  if (!sm.occ.length && !S.incomes.length) return `<button class="card" style="display:block;width:100%;text-align:left" data-a="go" data-v="incomes"><h3>📥 Expected Income <span class="more">Thiết lập ›</span></h3><div class="muted small">Khai báo lương, thưởng, tiền đề tài... để biết trước tiền sẽ về và lập ngân sách chính xác.</div></button>`;
+  return `<button class="card" style="display:block;width:100%;text-align:left" data-a="go" data-v="incomes"><h3>📥 Expected Income <span class="more">Chi tiết ›</span></h3>
+    <div class="grid2"><div><div class="muted small">Tháng này · thận trọng</div><b class="inc">${money(sm.safe)}</b></div><div style="text-align:right"><div class="muted small">Lạc quan</div><b>${money(sm.all)}</b></div></div></button>`;
 }
 
 // ---------- Form khoản thu dự kiến ----------
