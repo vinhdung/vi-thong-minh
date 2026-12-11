@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -199,6 +199,12 @@ function walletBalance(wid, upto) {
   return b;
 }
 function debtLeftAt(d, upto) { if (upto && d.date > upto) return 0; return Math.max(0, d.amount - sum((d.payments || []).filter(p => !upto || p.date <= upto), p => p.amount)); }
+function assetsLiab() {
+  const bs = activeWallets().filter(w => w.includeTotal !== false).map(w => walletBalance(w.id));
+  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtLeft);
+  const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtLeft);
+  return { assets, liab };
+}
 /* Tài sản ròng = số dư các ví tính vào tổng + khoản cho vay chưa thu − khoản đi vay chưa trả */
 function netWorth(upto) {
   const w = sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id, upto));
@@ -540,8 +546,10 @@ function viewHome() {
   out += homeBanners();
   const prevExp = monthStats(addMonth(mk, -1)).exp;
   const day = new Date().getDate();
-  const nwDelta = netWorth() - netWorth(addDays(mk + '-01', -1));
+  const al = assetsLiab(); const nwDelta = netWorth() - netWorth(addDays(mk + '-01', -1));
   out += `<div class="hero"><button data-a="netWorth" style="display:block;width:100%;text-align:left;color:inherit;position:relative;z-index:1"><div class="lbl">Tổng tài sản ròng · chạm để xem chi tiết ›</div><div class="big" style="margin-bottom:2px">${money(netWorth())}</div><div class="lbl" style="margin-bottom:12px">${nwDelta >= 0 ? '▲' : '▼'} ${money(Math.abs(nwDelta))} so với đầu tháng</div></button>
+    <div class="row" style="margin-bottom:10px"><button class="pill" data-a="netWorth" style="text-align:left;color:inherit"><div class="lbl">💰 Tổng tài sản</div><div class="v">${money(al.assets)}</div></button>
+    <button class="pill" data-a="netWorth" style="text-align:left;color:inherit"><div class="lbl">💳 Nợ phải trả</div><div class="v">${money(al.liab ? -al.liab : 0)}</div></button></div>
     <div class="row"><div class="pill"><div class="lbl">⬇ Thu tháng ${+mk.slice(5)}</div><div class="v">${money(st.inc)}</div></div>
     <div class="pill"><div class="lbl">⬆ Chi tháng ${+mk.slice(5)}</div><div class="v">${money(st.exp)}</div></div></div>
     <div class="lbl" style="margin-top:10px">${st.inc ? `Tỷ lệ tiết kiệm: <b>${Math.round(st.net / st.inc * 100)}%</b> · ` : ''}Chi TB/ngày: <b>${money(st.exp / day)}</b>${prevExp ? ` · Tháng trước: <b>${short(prevExp)}</b>` : ''}</div></div>`;
