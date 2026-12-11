@@ -40,7 +40,7 @@ function defaultWallet() { const id = S.settings.lastWalletId; return activeWall
 
 // ---------- Form giao dịch (dùng chung cho định kỳ) ----------
 function txFormBody(st, mode) {
-  let h = `<div class="seg type">${[['expense', 'Khoản chi'], ['income', 'Khoản thu'], ['transfer', 'Chuyển ví']].map(([v, l]) => `<button class="${st.type === v ? 'on' : ''}" data-a="txType" data-v="${v}">${l}</button>`).join('')}</div>`;
+  let h = (st.debtId || st.goalId) && mode !== 'rec' ? `<div class="banner info"><span class="e">🔗</span><div class="small">Giao dịch này gắn với ${st.debtId ? 'một khoản vay nợ' : 'một mục tiêu tiết kiệm'} nên không đổi loại được. Muốn đổi ví/số tiền, hãy sửa ngay tại ${st.debtId ? '<b>Vay nợ</b>' : '<b>Mục tiêu</b>'}.</div></div>` : `<div class="seg type">${[['expense', 'Khoản chi'], ['income', 'Khoản thu'], ['transfer', 'Chuyển ví']].map(([v, l]) => `<button class="${st.type === v ? 'on' : ''}" data-a="txType" data-v="${v}">${l}</button>`).join('')}</div>`;
   h += `<div class="amount-box ${st.type}"><div class="lbl">Số tiền (₫)</div><input id="amt" data-f="amount" data-money inputmode="numeric" placeholder="0" value="${fmtInput(st.amount)}" autocomplete="off">
     <div class="quick">${['000', '+10k', '+50k', '+100k', '+500k', '+1tr'].map(q => `<button data-a="quick" data-v="${q}">${q}</button>`).join('')}<button data-a="quick" data-v="C">⌫</button></div></div>`;
   if (st.type === 'transfer') {
@@ -206,13 +206,15 @@ function openRecForm(id) {
 // ---------- Vay nợ ----------
 function openDebtForm(id) {
   const st = id ? Object.assign({}, S.debts.find(d => d.id === id)) : { kind: UI.debtTab === 'lend' ? 'lend' : 'borrow', person: '', amount: 0, date: today(), due: '', note: '', walletId: defaultWallet() };
+  if (id) { const t = st.txId && S.transactions.find(x => x.id === st.txId); st.walletId = t ? t.walletId : null; }
   openSheet(s => shHead(s.id ? 'Sửa khoản nợ' : 'Thêm khoản vay/nợ', 'saveDebt') + `
     ${!s.id ? `<div class="seg"><button class="${s.kind === 'borrow' ? 'on' : ''}" data-a="debtKind" data-v="borrow">📥 Tôi đi vay</button><button class="${s.kind === 'lend' ? 'on' : ''}" data-a="debtKind" data-v="lend">📤 Tôi cho vay</button></div>` : ''}
     <div class="amount-box ${s.kind === 'borrow' ? 'expense' : 'income'}"><div class="lbl">Số tiền (₫)</div><input id="amt" data-f="amount" data-money inputmode="numeric" placeholder="0" value="${fmtInput(s.amount)}"></div>
     <div class="field">${frow(s.kind === 'borrow' ? 'Vay của' : 'Cho ai vay', `<input data-f="person" value="${esc(s.person)}" placeholder="Tên người / tổ chức">`)}
     ${frow('Ngày', `<input type="date" data-f="date" value="${s.date}">`)}${frow('Hạn trả', `<input type="date" data-f="due" value="${s.due || ''}">`)}
     ${frow('Ghi chú', `<input data-f="note" value="${esc(s.note)}" placeholder="Lãi suất, điều kiện...">`)}</div>
-    ${!s.id ? `<div class="sec-t">${s.kind === 'borrow' ? 'Tiền vay nhận vào ví' : 'Tiền cho vay lấy từ ví'}</div>${walletPick('walletId', s.walletId, { none: true })}` : ''}
+    <div class="sec-t">${s.kind === 'borrow' ? 'Tiền vay nhận vào ví' : 'Tiền cho vay lấy từ ví'}</div>${walletPick('walletId', s.walletId, { none: true })}
+    <p class="note">💡 Khoản vay/cho vay <b>phát sinh trước khi dùng app</b> (tiền đã ra/vào từ trước, không nằm trong số dư ví hiện tại) → chọn <b>🚫 Không ghi ví</b>. Chọn ví chỉ khi tiền thật sự đi ra/vào ví đó, nếu không số dư ví sẽ bị trừ/cộng sai.</p>
     <button class="btn" data-a="saveDebt">💾 Lưu</button>`, st);
 }
 function openDebt(id) {

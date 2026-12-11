@@ -272,10 +272,16 @@ const A = {
       const tx = { id: uid(), type: d.kind === 'borrow' ? 'income' : 'expense', amount: d.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_in' : 'c_debt_out', date: d.date, note: (d.kind === 'borrow' ? 'Vay của ' : 'Cho vay: ') + d.person, debtId: d.id, createdAt: Date.now() };
       if (d.kind === 'lend' && !(await walletWarnOk(s.walletId, d.amount))) return;
       await save('transactions', tx); d.txId = tx.id;
-    } else if (s.id && d.txId) {
-      // Sửa khoản nợ → đồng bộ giao dịch ví gốc để số dư ví và khoản phải thu/phải trả luôn khớp
-      const t = S.transactions.find(x => x.id === d.txId);
-      if (t) { t.amount = d.amount; t.date = d.date; t.note = (d.kind === 'borrow' ? 'Vay của ' : 'Cho vay: ') + d.person; await save('transactions', t); }
+    } else if (s.id) {
+      // Sửa khoản nợ → đồng bộ giao dịch ví gốc (số tiền, ngày, ví; bỏ ví thì xoá giao dịch) để số dư ví luôn khớp
+      const t = d.txId && S.transactions.find(x => x.id === d.txId);
+      if (!s.walletId) { if (t) await remove('transactions', t.id); d.txId = null; }
+      else {
+        const nt = Object.assign(t || { id: uid(), debtId: d.id, createdAt: Date.now() }, { type: d.kind === 'borrow' ? 'income' : 'expense', amount: d.amount, walletId: s.walletId, toWalletId: null,
+          categoryId: d.kind === 'borrow' ? 'c_debt_in' : 'c_debt_out', date: d.date, note: (d.kind === 'borrow' ? 'Vay của ' : 'Cho vay: ') + d.person });
+        if (d.kind === 'lend' && (!t || t.walletId !== s.walletId || t.type !== 'expense') && !(await walletWarnOk(s.walletId, d.amount))) return;
+        await save('transactions', nt); d.txId = nt.id;
+      }
     }
     await save('debts', d); closeSheet(); if (SH.length) rerenderSheet(); UI.debtTab = d.kind; render(); toast('✅ Đã lưu');
   },
