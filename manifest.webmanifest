@@ -1,0 +1,17 @@
+{
+  "name": "Ví Thông Minh – Quản lý tài chính cá nhân",
+  "short_name": "Ví Thông Minh",
+  "description": "Quản lý thu chi, ngân sách, tiết kiệm – dữ liệu chỉ lưu trên máy",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1020",
+  "theme_color": "#4f46e5",
+  "lang": "vi",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
