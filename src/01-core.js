@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);

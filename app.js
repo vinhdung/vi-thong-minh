@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -1471,5 +1471,14 @@ document.addEventListener('visibilitychange', async () => {
   render();
   if (!S.settings.onboarded) openOnboarding();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => { });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadCtrl || reloaded) return; reloaded = true;
+      if (SH.length) toast('🆕 Đã có bản mới – đóng mở lại app để dùng', 4000); else location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => { }); });
+    }).catch(() => { });
+  }
 })();
