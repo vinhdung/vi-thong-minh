@@ -1,6 +1,6 @@
 'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -969,13 +969,14 @@ async function saveTxFrom(st, more) {
   if (!st.walletId) return toast('Chọn ví');
   if (st.type === 'transfer') { if (!st.toWalletId || st.toWalletId === st.walletId) return toast('Chọn ví nhận khác ví chuyển'); }
   else if (!st.categoryId) return toast('Chọn danh mục');
+  if ((st.type === 'expense' || st.type === 'transfer') && !(await walletWarnOk(st.walletId, st.amount, st.id))) return;
   const old = st.id ? S.transactions.find(t => t.id === st.id) : null;
   const tx = Object.assign({}, old || {}, { id: st.id || uid(), type: st.type, amount: st.amount, walletId: st.walletId, toWalletId: st.type === 'transfer' ? st.toWalletId : null,
     categoryId: st.type === 'transfer' ? null : st.categoryId, date: st.date || today(), note: (st.note || '').trim(), createdAt: old?.createdAt || Date.now() });
   await save('transactions', tx);
   // đồng bộ liên kết
   if (tx.goalId) { const g = S.goals.find(x => x.id === tx.goalId); const c = g?.contributions.find(c => c.txId === tx.id); if (c) { c.amount = tx.amount; c.date = tx.date; await save('goals', g); } }
-  if (tx.debtId) { const d = S.debts.find(x => x.id === tx.debtId); const p = d?.payments.find(p => p.txId === tx.id); if (p) { p.amount = tx.amount; p.date = tx.date; await save('debts', d); } }
+  if (tx.debtId) { const d = S.debts.find(x => x.id === tx.debtId); const p = d?.payments.find(p => p.txId === tx.id); if (p) { p.amount = tx.amount; p.date = tx.date; await save('debts', d); } else if (d && d.txId === tx.id) { d.amount = tx.amount; d.date = tx.date; await save('debts', d); } }
   S.settings.lastWalletId = tx.walletId; await saveSettings();
   haptic();
   if (more) { Object.assign(st, { id: null, amount: 0, note: '' }); rerenderSheet(); setTimeout(() => $('#amt')?.focus(), 50); toast('✅ Đã lưu – ghi tiếp'); }
@@ -1156,8 +1157,10 @@ function openNetWorth() {
     if (lend.length) h += `<div class="day-h"><span>🤝 Cho vay chưa thu</span><span>${money(sum(lend, debtLeft))}</span></div><div class="list">${lend.map(d => row('📤', '#10b981', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải thu', debtLeft(d), 'inc', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
     h += `<div class="sec-t">➖ Nợ phải trả · ${money(-liab)}</div>`;
     if (!neg.length && !borrow.length) h += `<div class="list"><div class="item"><span class="mid">🎉 Không có khoản nợ nào</span></div></div>`;
-    if (neg.length) h += `<div class="list">${neg.map(x => row(x.w.icon, x.w.color, x.w.name, x.w.type === 'credit' ? 'Dư nợ thẻ' + (x.w.limit ? ` · hạn mức ${short(x.w.limit)}` : '') : 'Số dư âm', x.b, 'exp', `data-a="nwWallet" data-v="${x.w.id}"`)).join('')}</div>`;
+    if (neg.length) h += `<div class="list">${neg.map(x => row(x.w.icon, x.w.color, x.w.name, x.w.type === 'credit' ? 'Dư nợ thẻ' + (x.w.limit ? ` · hạn mức ${short(x.w.limit)}` : '') : '⚠️ Ví bị âm – chạm để kiểm tra', x.b, 'exp', `data-a="nwWallet" data-v="${x.w.id}"`)).join('')}</div>`;
     if (borrow.length) h += `<div class="day-h"><span>📥 Khoản đi vay chưa trả</span><span>${money(-sum(borrow, debtLeft))}</span></div><div class="list">${borrow.map(d => row('📥', '#ef4444', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải trả', -debtLeft(d), 'exp', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
+    const negW = neg.filter(x => x.w.type !== 'credit');
+    if (negW.length) h += `<div class="banner warn" style="margin-top:12px"><span class="e">🔎</span><div><b>Chênh lệch giữa Tổng tài sản và Tài sản ròng đến từ ví bị âm:</b> ${negW.map(x => esc(x.w.name) + ' ' + moneyText(x.b)).join(', ')}.<div class="small">Ví tiền mặt/ngân hàng/ví điện tử không thể âm thật. Thường do chưa nhập đúng số dư ban đầu, hoặc đã ghi khoản chi/cho vay từ ví không đủ tiền. Vào ví → <b>Điều chỉnh số dư</b> cho khớp thực tế.</div></div></div>`;
     h += `<div class="card" style="margin-top:14px"><div class="stat"><span>Tổng tài sản</span><b>${money(assets)}</b></div><div class="stat"><span>− Tổng nợ phải trả</span><b class="exp">${money(liab)}</b></div>
       <div class="stat"><span><b>= Tài sản ròng</b></span><b class="${nw >= 0 ? 'inc' : 'exp'}">${money(nw)}</b></div>${assets ? `<div class="stat"><span>Tỷ lệ nợ / tài sản</span><b class="${liab / assets > .4 ? 'exp' : ''}">${(liab / assets * 100).toFixed(1)}%</b></div>` : ''}</div>`;
     if (exc.length) h += `<div class="sec-t">Không tính vào tổng</div><div class="list">${exc.map(w => row(w.icon, '#94a3b8', w.name, 'Đã tắt “Tính vào tổng”', walletBalance(w.id), '', `data-a="nwWallet" data-v="${w.id}"`)).join('')}</div>`;
@@ -1296,6 +1299,14 @@ async function sampleData() {
   render(); toast('🧪 Đã tạo dữ liệu mẫu 80 ngày');
 }
 
+// Cảnh báo khi một khoản chi làm ví (không phải thẻ tín dụng) bị âm – nguyên nhân hay gặp khiến Nợ phải trả tăng
+async function walletWarnOk(wid, amount, exceptTxId) {
+  const w = wal(wid); if (w.type === 'credit') return true;
+  let b = walletBalance(wid); if (exceptTxId) { const t = S.transactions.find(x => x.id === exceptTxId); if (t && t.walletId === wid && t.type === 'expense') b += t.amount; }
+  if (b - amount >= 0) return true;
+  return confirm(`Ví "${w.name}" chỉ còn ${moneyText(b)}. Ghi khoản ${moneyText(amount)} sẽ làm ví bị ÂM ${moneyText(b - amount)} và số âm này được tính vào "Nợ phải trả".\n\nNếu ví thực tế còn đủ tiền, hãy bấm Huỷ rồi dùng "Điều chỉnh số dư" cho ví trước.\n\nVẫn ghi?`);
+}
+
 // ================= Xử lý sự kiện =================
 const A = {
   tab: d => setTab(d.v), go: d => go(d.v), back: () => back(), closeSheet: () => closeSheet(),
@@ -1418,6 +1429,7 @@ const A = {
   },
   contribute: async () => {
     const s = F(); if (!(s.amount > 0)) return toast('Nhập số tiền');
+    if (s.walletId && !(await walletWarnOk(s.walletId, s.amount))) return;
     const g = S.goals.find(x => x.id === s.id); const c = { id: uid(), date: today(), amount: s.amount, walletId: s.walletId || null };
     if (s.walletId) { const tx = { id: uid(), type: 'expense', amount: s.amount, walletId: s.walletId, categoryId: 'c_saving', date: today(), note: 'Góp mục tiêu: ' + g.name, goalId: g.id, createdAt: Date.now() }; await save('transactions', tx); c.txId = tx.id; }
     g.contributions = g.contributions || []; g.contributions.push(c);
@@ -1451,13 +1463,19 @@ const A = {
     const d = { id: s.id || uid(), kind: s.kind, person: s.person.trim(), amount: s.amount, date: s.date || today(), due: s.due || '', note: s.note || '', payments: s.payments || [], txId: s.txId || null, walletId: s.walletId || null };
     if (!s.id && s.walletId) {
       const tx = { id: uid(), type: d.kind === 'borrow' ? 'income' : 'expense', amount: d.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_in' : 'c_debt_out', date: d.date, note: (d.kind === 'borrow' ? 'Vay của ' : 'Cho vay: ') + d.person, debtId: d.id, createdAt: Date.now() };
+      if (d.kind === 'lend' && !(await walletWarnOk(s.walletId, d.amount))) return;
       await save('transactions', tx); d.txId = tx.id;
+    } else if (s.id && d.txId) {
+      // Sửa khoản nợ → đồng bộ giao dịch ví gốc để số dư ví và khoản phải thu/phải trả luôn khớp
+      const t = S.transactions.find(x => x.id === d.txId);
+      if (t) { t.amount = d.amount; t.date = d.date; t.note = (d.kind === 'borrow' ? 'Vay của ' : 'Cho vay: ') + d.person; await save('transactions', t); }
     }
     await save('debts', d); closeSheet(); if (SH.length) rerenderSheet(); UI.debtTab = d.kind; render(); toast('✅ Đã lưu');
   },
   addPayment: async () => {
     const s = F(), d = S.debts.find(x => x.id === s.id); if (!(s.amount > 0)) return toast('Nhập số tiền');
     const p = { id: uid(), date: s.date || today(), amount: Math.min(s.amount, debtLeft(d)), walletId: s.walletId || null };
+    if (s.walletId && d.kind === 'borrow' && !(await walletWarnOk(s.walletId, p.amount))) return;
     if (s.walletId) { const tx = { id: uid(), type: d.kind === 'borrow' ? 'expense' : 'income', amount: p.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_out' : 'c_debt_in', date: p.date, note: (d.kind === 'borrow' ? 'Trả nợ ' : 'Thu nợ ') + d.person, debtId: d.id, createdAt: Date.now() }; await save('transactions', tx); p.txId = tx.id; }
     d.payments = d.payments || []; d.payments.push(p); await save('debts', d);
     s.amount = debtLeft(d); rerenderSheet(); render(); toast(debtLeft(d) ? '✅ Đã ghi nhận' : '🎉 Đã tất toán khoản này');
