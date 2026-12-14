@@ -255,3 +255,9 @@ button.card { font: inherit; color: inherit; }
 .bud .top .amt, .bud .top .badge { white-space: nowrap; flex: none; }
 .bud .top { min-width: 0; }
 .seg button { white-space: nowrap; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
+.hero .row.mini .pill { padding: 8px 10px; }
+.hero .row.mini .pill .v { font-size: 15px; }
+.hero .row.mini .lbl { font-size: 11.5px; }
+button.stat { display: flex; width: 100%; font: inherit; gap: 8px; }
+button.stat:active, button.pill:active, button.card:active { opacity: .7; }
+.stat b { white-space: nowrap; flex: none; }

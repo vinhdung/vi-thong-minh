@@ -59,12 +59,14 @@ function viewHome() {
   const prevExp = monthStats(addMonth(mk, -1)).exp;
   const day = new Date().getDate();
   const al = assetsLiab(); const nwDelta = netWorth() - netWorth(addDays(mk + '-01', -1));
-  out += `<div class="hero"><button data-a="netWorth" style="display:block;width:100%;text-align:left;color:inherit;position:relative;z-index:1"><div class="lbl">Tổng tài sản ròng · chạm để xem chi tiết ›</div><div class="big" style="margin-bottom:2px">${money(netWorth())}</div><div class="lbl" style="margin-bottom:12px">${nwDelta >= 0 ? '▲' : '▼'} ${money(Math.abs(nwDelta))} so với đầu tháng</div></button>
-    <div class="row" style="margin-bottom:10px"><button class="pill" data-a="netWorth" style="text-align:left;color:inherit"><div class="lbl">💰 Tổng tài sản</div><div class="v">${money(al.assets)}</div></button>
-    <button class="pill" data-a="netWorth" style="text-align:left;color:inherit"><div class="lbl">💳 Nợ phải trả</div><div class="v">${money(al.liab ? -al.liab : 0)}</div></button></div>
-    <div class="row"><div class="pill"><div class="lbl">⬇ Thu tháng ${+mk.slice(5)}</div><div class="v">${money(st.inc)}</div></div>
-    <div class="pill"><div class="lbl">⬆ Chi tháng ${+mk.slice(5)}</div><div class="v">${money(st.exp)}</div></div></div>
-    <div class="lbl" style="margin-top:10px">${st.inc ? `Tỷ lệ tiết kiệm: <b>${Math.round(st.net / st.inc * 100)}%</b> · ` : ''}Chi TB/ngày: <b>${money(st.exp / day)}</b>${prevExp ? ` · Tháng trước: <b>${short(prevExp)}</b>` : ''}</div></div>`;
+  const rate = st.inc ? Math.round(st.net / st.inc * 100) : null;
+  const pb = (k, lbl, v, extra = '') => `<button class="pill" data-a="explain" data-v="${k}" style="text-align:left;color:inherit${extra}"><div class="lbl">${lbl} ›</div><div class="v">${v}</div></button>`;
+  out += `<div class="hero"><button data-a="netWorth" style="display:block;width:100%;text-align:left;color:inherit;position:relative;z-index:1"><div class="lbl">Tổng tài sản ròng · chạm để xem chi tiết ›</div><div class="big" style="margin-bottom:2px">${money(netWorth())}</div></button>
+    <button data-a="explain" data-v="delta" class="lbl" style="display:block;color:inherit;margin-bottom:12px;position:relative;z-index:1">${nwDelta >= 0 ? '▲' : '▼'} ${money(Math.abs(nwDelta))} so với đầu tháng ›</button>
+    <div class="row" style="margin-bottom:10px"><button class="pill" data-a="netWorth" style="text-align:left;color:inherit"><div class="lbl">💰 Tổng tài sản ›</div><div class="v">${money(al.assets)}</div></button>
+    <button class="pill" data-a="netWorth" style="text-align:left;color:inherit"><div class="lbl">💳 Nợ phải trả ›</div><div class="v">${money(al.liab ? -al.liab : 0)}</div></button></div>
+    <div class="row" style="margin-bottom:10px">${pb('inc', `⬇ Thu tháng ${+mk.slice(5)}`, money(st.inc))}${pb('exp', `⬆ Chi tháng ${+mk.slice(5)}`, money(st.exp))}</div>
+    <div class="row mini">${pb('rate', 'Tiết kiệm', rate == null ? '—' : rate + '%')}${pb('avg', 'Chi TB/ngày', short(st.exp / day))}${pb('prev', 'Chi th. trước', short(prevExp))}</div></div>`;
   out += `<div class="grid4" style="margin-bottom:14px">
     ${[['budget', '🎯', 'Ngân sách', '#4f46e5'], ['goals', '🏆', 'Mục tiêu', '#f59e0b'], ['recurring', '🔁', 'Định kỳ', '#10b981'], ['debts', '🤝', 'Vay nợ', '#ec4899']]
       .map(([p, i, l, c]) => `<button class="tile" data-a="go" data-v="${p}">${icBox(i, c)}${l}</button>`).join('')}</div>`;
@@ -72,7 +74,7 @@ function viewHome() {
   out += budgetCard(mk, 4);
   // 7 ngày
   const d7 = []; for (let i = 6; i >= 0; i--) { const d = addDays(today(), -i); d7.push({ label: i ? WD[parseD(d).getDay()].replace('Thứ ', 'T').replace('Chủ nhật', 'CN') : 'Nay', b: sum(S.transactions.filter(t => t.date === d && t.type === 'expense' && isReport(t)), t => t.amount), hl: !i }); }
-  out += `<div class="card"><h3>📉 Chi tiêu 7 ngày qua <span class="more">${money(sum(d7, x => x.b))}</span></h3>${barChart(d7, { single: true, h: 130 })}</div>`;
+  out += `<button class="card" style="display:block;width:100%;text-align:left" data-a="explain" data-v="7d"><h3>📉 Chi tiêu 7 ngày qua <span class="more">${money(sum(d7, x => x.b))} ›</span></h3>${barChart(d7, { single: true, h: 130 })}</button>`;
   // Ví
   const ws = activeWallets();
   out += `<div class="card"><h3>👛 Ví của tôi <button class="more" data-a="go" data-v="wallets">Tất cả ›</button></h3>${ws.slice(0, 5).map(w => {
