@@ -261,3 +261,38 @@ button.card { font: inherit; color: inherit; }
 button.stat { display: flex; width: 100%; font: inherit; gap: 8px; }
 button.stat:active, button.pill:active, button.card:active { opacity: .7; }
 .stat b { white-space: nowrap; flex: none; }
+
+/* ---- Phân tích chi (v1.5) ---- */
+.antable{width:100%;border-collapse:collapse;font-size:13px}
+.antable th{text-align:left;color:var(--muted);font-weight:500;font-size:12px;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+.antable th:not(:first-child){text-align:right}
+.antable td{padding:8px 4px;border-bottom:1px solid var(--line)}
+.antable td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.antable tbody tr[data-a]{cursor:pointer}
+.antable tbody tr[data-a]:active{background:var(--line)}
+.antable tr.tot td{font-weight:700;border-bottom:0}
+#print{display:none}
+@page{size:A4;margin:12mm}
+@media print{
+  body>*:not(#print){display:none!important}
+  html,body{background:#fff!important}
+  #print{display:block;--line:#e2e8f0;--muted:#64748b;--text:#0f172a;color:#0f172a;font:11px/1.4 -apple-system,system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print h1{font-size:18px;margin:0 0 4px}
+  #print h2{font-size:13px;margin:14px 0 6px}
+  #print .pm{color:#64748b;margin-bottom:10px}
+  #print .pk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  #print .pk div{border:1px solid #e2e8f0;border-radius:8px;padding:8px}
+  #print .pk span{display:block;color:#64748b;font-size:10px}
+  #print .pk b{font-size:13px}
+  #print .pc{display:grid;grid-template-columns:2fr 1fr;gap:12px;break-inside:avoid}
+  #print svg{max-width:100%;height:auto}
+  #print svg text{fill:#64748b}
+  #print table{width:100%;border-collapse:collapse;break-inside:auto}
+  #print th{text-align:left;background:#f1f5f9;padding:5px;font-size:10px}
+  #print td{padding:4px 5px;border-bottom:1px solid #e2e8f0}
+  #print tr{break-inside:avoid}
+  #print td.n{text-align:right;white-space:nowrap}
+  #print tr.t td{font-weight:700}
+  #print i{display:inline-block;width:10px;height:10px;border-radius:3px}
+  #print .pf{margin-top:14px;color:#94a3b8;font-size:9px}
+}

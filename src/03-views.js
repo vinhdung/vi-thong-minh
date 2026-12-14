@@ -166,7 +166,9 @@ function viewTx() {
 // ---------- Báo cáo ----------
 function viewReport() {
   const mk = UI.month, st = monthStats(mk), type = UI.repType;
-  let out = hdr('Báo cáo') + monthBar();
+  const rm = `<div class="seg"><button class="${UI.repMode !== 'an' ? 'on' : ''}" data-a="repMode" data-v="month">Theo tháng</button><button class="${UI.repMode === 'an' ? 'on' : ''}" data-a="repMode" data-v="an">Phân tích chi</button></div>`;
+  if (UI.repMode === 'an') return hdr('Báo cáo') + rm + viewAnalytics();
+  let out = hdr('Báo cáo') + rm + monthBar();
   out += `<div class="seg"><button class="${type === 'expense' ? 'on' : ''}" data-a="repType" data-v="expense">Chi tiêu</button><button class="${type === 'income' ? 'on' : ''}" data-a="repType" data-v="income">Thu nhập</button></div>`;
   const dim = daysInMonth(mk), daysPassed = mk === curMonth() ? new Date().getDate() : mk < curMonth() ? dim : 0;
   const prev = monthStats(addMonth(mk, -1));
