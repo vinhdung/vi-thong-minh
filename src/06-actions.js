@@ -142,6 +142,8 @@ const A = {
   saveTx: d => saveTxFrom(F(), d.v === 'more'),
   delTx: async () => { await deleteTx(F().id); closeSheet(); render(); toast('🗑️ Đã xoá'); },
   quickNewCat: () => { const s = F(); openCatForm(null, s.type, true); },
+  txScope: d => { UI.txScope = d.v; UI.txLimit = 0; render(); },
+  txMore: () => { UI.txLimit = (UI.txLimit || TX_PAGE) + TX_PAGE; render(); },
   txFilter: d => { UI.txFilter = d.v; render(); }, txWallet: d => { UI.txWallet = UI.txWallet === d.v ? '' : d.v; render(); }, txCat: d => { UI.txCat = d.v; render(); },
   repType: d => { UI.repType = d.v; render(); }, repCat: d => { UI.txCat = d.v; UI.txFilter = 'all'; setTab('tx'); },
   backup: () => exportBackup(), exportExcel: () => exportExcel(),
@@ -348,7 +350,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.input === 'txSearch') {
-    UI.txSearch = el.value; clearTimeout(A._st);
+    UI.txSearch = el.value; UI.txLimit = 0; if (!el.value.trim()) UI.txScope = 'all'; clearTimeout(A._st);
     A._st = setTimeout(() => { const pos = el.selectionStart; render(); const n = document.querySelector('[data-input="txSearch"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { } } }, 250);
     return;
   }

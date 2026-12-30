@@ -147,23 +147,42 @@ function goalRow(g) {
 const goalSaved = g => sum(g.contributions || [], c => c.amount);
 
 // ---------- Sổ thu chi ----------
+// Bỏ dấu tiếng Việt để gõ "tien nha" vẫn ra "Tiền nhà"
+const plain = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+/* Mọi từ phải khớp với ghi chú, danh mục, ví hoặc số tiền (nhận cả dạng 50k, 2tr, 50.000) */
+function txMatcher(q, whole) {
+  const words = plain(q).split(/\s+/).filter(Boolean).map(w => {
+    const u = w.match(/^(\d+)(?:[.,](\d+))?(k|tr)$/), num = /^[\d.,]+$/.test(w) ? w.replace(/[.,]/g, '') : '';
+    return { key: w.replace(/[^a-z0-9]+/g, ' ').trim(), num, exact: u ? Math.round(parseFloat(u[1] + '.' + (u[2] || 0)) * (u[3] === 'k' ? 1e3 : 1e6)) : 0 };
+  });
+  const cn = new Map(S.categories.map(c => [c.id, plain(c.name)])), wn = new Map(S.wallets.map(w => [w.id, plain(w.name)]));
+  return t => {
+    const text = ' ' + [plain(t.note), t.type === 'transfer' ? 'chuyen tien' : cn.get(t.categoryId), wn.get(t.walletId), wn.get(t.toWalletId)].join(' ').replace(/[^a-z0-9]+/g, ' ') + ' ';
+    return words.every(x => (x.key && text.includes(' ' + x.key + (whole ? ' ' : ''))) || (x.num && String(t.amount).includes(x.num)) || (x.exact && t.amount === x.exact));
+  };
+}
+const TX_PAGE = 200;
 function viewTx() {
-  let txs = txInMonth(UI.month);
+  const q = UI.txSearch.trim(), everywhere = q && UI.txScope !== 'month';
+  let txs = everywhere ? [...S.transactions] : txInMonth(UI.month);
   if (UI.txFilter !== 'all') txs = txs.filter(t => t.type === UI.txFilter);
   if (UI.txWallet) txs = txs.filter(t => t.walletId === UI.txWallet || t.toWalletId === UI.txWallet);
   if (UI.txCat) txs = txs.filter(t => t.categoryId === UI.txCat);
-  const q = UI.txSearch.trim().toLowerCase();
-  if (q) txs = txs.filter(t => (t.note || '').toLowerCase().includes(q) || (t.categoryId && cat(t.categoryId).name.toLowerCase().includes(q)) || String(t.amount).includes(q.replace(/\D/g, '') || '§'));
+  // ưu tiên khớp trọn từ ("nha" không ra "nhật"); không có thì khớp phần đầu của từ
+  if (q) { const hit = txs.filter(txMatcher(q, true)); txs = hit.length ? hit : txs.filter(txMatcher(q)); }
   const inc = sum(txs.filter(t => t.type === 'income' && isReport(t)), t => t.amount), exp = sum(txs.filter(t => t.type === 'expense' && isReport(t)), t => t.amount);
   const chip = (v, l) => `<button class="chip ${UI.txFilter === v ? 'on' : ''}" data-a="txFilter" data-v="${v}">${l}</button>`;
   let out = hdr('Sổ thu chi', { right: `<button class="iconbtn" data-a="exportExcel" title="Xuất Excel">📤</button>` });
-  out += monthBar();
+  if (!everywhere) out += monthBar();
   out += `<input class="search" type="search" placeholder="🔍 Tìm theo ghi chú, danh mục, số tiền" value="${esc(UI.txSearch)}" data-input="txSearch">`;
+  if (q) out += `<div class="seg"><button class="${everywhere ? 'on' : ''}" data-a="txScope" data-v="all">Mọi tháng</button><button class="${everywhere ? '' : 'on'}" data-a="txScope" data-v="month">Chỉ ${monthLabel(UI.month).toLowerCase()}</button></div>`;
   out += `<div class="chips">${chip('all', 'Tất cả')}${chip('expense', 'Chi')}${chip('income', 'Thu')}${chip('transfer', 'Chuyển ví')}
     ${activeWallets().map(w => `<button class="chip ${UI.txWallet === w.id ? 'on' : ''}" data-a="txWallet" data-v="${w.id}">${w.icon} ${esc(w.name)}</button>`).join('')}</div>`;
   if (UI.txCat) out += `<div class="chips"><button class="chip on" data-a="txCat" data-v="">${cat(UI.txCat).icon} ${esc(cat(UI.txCat).name)} ✕</button></div>`;
   out += `<div class="card grid2" style="gap:0"><div><div class="muted small">Tổng thu</div><b class="inc">${money(inc)}</b></div><div style="text-align:right"><div class="muted small">Tổng chi</div><b class="exp">${money(exp)}</b></div></div>`;
-  out += txs.length ? `<div id="txlist">${txGrouped(txs)}</div>` : emptyBox('📭', 'Không có giao dịch nào phù hợp.');
+  if (q && txs.length) out += `<p class="note">Tìm thấy ${txs.length} giao dịch.</p>`;
+  const lim = UI.txLimit || TX_PAGE; txs.sort(sortTx);
+  out += txs.length ? `<div id="txlist">${txGrouped(txs.slice(0, lim))}</div>${txs.length > lim ? `<button class="btn sec" data-a="txMore">Xem thêm ${Math.min(TX_PAGE, txs.length - lim)} giao dịch</button>` : ''}` : emptyBox('📭', 'Không có giao dịch nào phù hợp.');
   return out;
 }
 
