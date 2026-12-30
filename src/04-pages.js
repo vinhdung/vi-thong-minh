@@ -118,7 +118,8 @@ const PAGES = {
     const sw = (key, on) => `<label class="switch"><input type="checkbox" data-a="toggleSet" data-v="${key}" ${on ? 'checked' : ''}><span></span></label>`;
     let out = hdr('Cài đặt');
     out += `<div class="sec-t">Giao diện</div><div class="seg">${[['auto', '🌓 Tự động'], ['light', '☀️ Sáng'], ['dark', '🌙 Tối']].map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-a="setTheme" data-v="${v}">${l}</button>`).join('')}</div>`;
-    out += `<div class="list"><div class="item">${icBox('🙈', '#64748b')}<span class="mid"><div class="t">Ẩn số tiền khi mở app</div><div class="s">Chạm 👁️ ở Tổng quan để hiện</div></span>${sw('hideAmounts', s.hideAmounts)}</div></div>`;
+    out += `<div class="list"><div class="item">${icBox('🙈', '#64748b')}<span class="mid"><div class="t">Ẩn số tiền khi mở app</div><div class="s">Chạm 👁️ ở Tổng quan để hiện</div></span>${sw('hideAmounts', s.hideAmounts)}</div>
+      <button class="item chev" data-a="homeEdit">${icBox('🏠', '#4f46e5')}<span class="mid"><div class="t">Tuỳ chỉnh trang chủ</div><div class="s">Ẩn, hiện và đổi thứ tự các thẻ</div></span></button></div>`;
     out += `<div class="sec-t">Ngân sách</div><div class="list">
       <button class="item chev" data-a="go" data-v="budget">${icBox('🎯', '#4f46e5')}<span class="mid"><div class="t">Phương pháp ngân sách</div><div class="s">${{ jars: '6 chiếc lọ (JARS)', '503020': 'Quy tắc 50/30/20', category: 'Theo danh mục' }[s.method]}</div></span></button>
       <button class="item chev" data-a="editIncome">${icBox('💼', '#10b981')}<span class="mid"><div class="t">Thu nhập dự kiến/tháng</div><div class="s">${s.expectedIncome ? moneyText(s.expectedIncome) : 'Dùng thu nhập thực tế'}</div></span></button>
