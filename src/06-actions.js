@@ -109,24 +109,28 @@ async function sampleData() {
 // Cảnh báo khi một khoản chi làm ví (không phải thẻ tín dụng) bị âm – nguyên nhân hay gặp khiến Nợ phải trả tăng
 async function walletWarnOk(wid, amount, exceptTxId) {
   const w = wal(wid); if (w.type === 'credit') return true;
-  let b = walletBalance(wid); if (exceptTxId) { const t = S.transactions.find(x => x.id === exceptTxId); if (t && t.walletId === wid && t.type === 'expense') b += t.amount; }
+  let b = walletBalance(wid); if (exceptTxId) { const t = S.transactions.find(x => x.id === exceptTxId); if (t && t.walletId === wid && t.type !== 'income' && t.date <= today()) b += t.amount; }
   if (b - amount >= 0) return true;
   return confirm(`Ví "${w.name}" chỉ còn ${moneyText(b)}. Ghi khoản ${moneyText(amount)} sẽ làm ví bị ÂM ${moneyText(b - amount)} và số âm này được tính vào "Nợ phải trả".\n\nNếu ví thực tế còn đủ tiền, hãy bấm Huỷ rồi dùng "Điều chỉnh số dư" cho ví trước.\n\nVẫn ghi?`);
 }
 
+const recUsing = wid => S.recurring.filter(r => r.walletId === wid || (r.type === 'transfer' && r.toWalletId === wid));
+
 // ================= Xử lý sự kiện =================
 const A = {
   tab: d => setTab(d.v), go: d => go(d.v), back: () => back(), closeSheet: () => closeSheet(),
-  month: d => { const n = addMonth(UI.month, +d.v); if (n > curMonth()) return; UI.month = n; render(); },
+  month: d => { const n = addMonth(UI.month, +d.v); if (n > maxMonth()) return; UI.month = n; render(); },
   toggleHide: () => { UI.hide = !UI.hide; render(); },
   addTx: () => openTxForm(),
   netWorth: () => openNetWorth(),
   nwInc: () => { closeAllSheets(); UI.incRange = '3m'; go('incomes'); },
   nwWallet: d => { closeAllSheets(); go('wallet:' + d.v); },
+  nwInvest: () => { closeAllSheets(); go('invest'); },
   nwDebt: d => { closeAllSheets(); UI.debtTab = (S.debts.find(x => x.id === d.v) || {}).kind || 'borrow'; go('debts'); setTimeout(() => openDebt(d.v), 320); },
   editTx: d => { const t = S.transactions.find(x => x.id === d.id); if (t) openTxForm(Object.assign({}, t)); },
-  dupTx: () => { const s = F(); closeSheet(); setTimeout(() => openTxForm(Object.assign({}, s, { id: null, date: today(), recurringId: null, goalId: null, debtId: null, createdAt: null })), 320); },
-  txType: d => { const s = F(); if (s.type === d.v) return; s.type = d.v; s.categoryId = null; if (d.v === 'transfer' && !s.toWalletId) s.toWalletId = activeWallets().find(w => w.id !== s.walletId)?.id; rerenderSheet(); },
+  dupTx: () => { const s = F(); closeSheet(); setTimeout(() => openTxForm(Object.assign({}, s, { id: null, date: today(), recurringId: null, goalId: null, debtId: null, holdId: null, createdAt: null })), 320); },
+  txType: d => { const s = F(); if (s.type === d.v) return; s.type = d.v; s.categoryId = null; s.allCats = false; if (d.v === 'transfer' && !s.toWalletId) s.toWalletId = activeWallets().find(w => w.id !== s.walletId)?.id; rerenderSheet(); },
+  moreCats: () => { const s = F(); s.allCats = !s.allCats; rerenderSheet(); },
   pickCat: d => { F().categoryId = d.v; rerenderSheet(); },
   pickW: d => { const s = F(); s[d.k] = d.v || null; if (d.k === 'walletId' && s.toWalletId === d.v) s.toWalletId = activeWallets().find(w => w.id !== d.v)?.id; rerenderSheet(); },
   quick: d => {
@@ -137,8 +141,10 @@ const A = {
   setDate: d => { F().date = addDays(today(), +d.v); rerenderSheet(); },
   noteSug: d => { const s = F(); s.note = d.v; if (!s.amount) s.amount = +d.amt; rerenderSheet(); },
   saveTx: d => saveTxFrom(F(), d.v === 'more'),
-  delTx: async () => { if (!confirm('Xoá giao dịch này?')) return; await deleteTx(F().id); closeSheet(); render(); toast('🗑️ Đã xoá'); },
+  delTx: async () => { await deleteTx(F().id); closeSheet(); render(); toast('🗑️ Đã xoá'); },
   quickNewCat: () => { const s = F(); openCatForm(null, s.type, true); },
+  txScope: d => { UI.txScope = d.v; UI.txLimit = 0; render(); },
+  txMore: () => { UI.txLimit = (UI.txLimit || TX_PAGE) + TX_PAGE; render(); },
   txFilter: d => { UI.txFilter = d.v; render(); }, txWallet: d => { UI.txWallet = UI.txWallet === d.v ? '' : d.v; render(); }, txCat: d => { UI.txCat = d.v; render(); },
   repType: d => { UI.repType = d.v; render(); }, repCat: d => { UI.txCat = d.v; UI.txFilter = 'all'; setTab('tx'); },
   backup: () => exportBackup(), exportExcel: () => exportExcel(),
@@ -172,10 +178,11 @@ const A = {
     await applyBackup(obj);
   },
   restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && importBackup(i.files[0]); i.click(); },
+  undoRestore: () => undoRestore(),
   // Ngân sách
   setMethod: async d => { S.settings.method = d.v; await saveSettings(); render(); },
   editIncome: () => openIncome(),
-  saveIncome: async () => { S.settings.expectedIncome = F().amount || 0; await saveSettings(); closeSheet(); render(); toast('✅ Đã lưu'); },
+  saveIncome: async () => { S.settings.expectedIncome = F().amount || 0; S.settings.incomeSource = S.settings.expectedIncome ? 'manual' : 'forecast'; await saveSettings(); closeSheet(); render(); toast(S.settings.expectedIncome ? '✅ Ngân sách tính theo số bạn nhập' : '✅ Ngân sách tính tự động', 3000); },
   editRatios: () => openRatios(),
   resetRatios: () => { const s = F(); s.v = Object.assign({}, DEFAULT_SETTINGS[s.m]); rerenderSheet(); },
   saveRatios: async () => { const s = F(); const t = sum(Object.values(s.v), x => +x || 0); if (t !== 100) return toast(`Tổng đang là ${t}%, cần = 100%`); S.settings[s.m] = Object.fromEntries(Object.entries(s.v).map(([k, v]) => [k, +v || 0])); await saveSettings(); closeSheet(); render(); toast('✅ Đã lưu tỷ lệ'); },
@@ -195,12 +202,17 @@ const A = {
       includeTotal: s.includeTotal !== false, archived: !!s.archived, order: s.order ?? S.wallets.length, createdAt: s.createdAt || today() };
     await save('wallets', w); closeSheet(); render(); toast('✅ Đã lưu ví');
   },
-  archiveWallet: async () => { const s = F(); const w = S.wallets.find(x => x.id === s.id); w.archived = !w.archived; await save('wallets', w); closeSheet(); render(); },
+  archiveWallet: async () => { const s = F(); const w = S.wallets.find(x => x.id === s.id), rs = recUsing(s.id).filter(r => r.active);
+    if (!w.archived && rs.length) return alert(`Ví đang được dùng trong lịch định kỳ: ${rs.map(r => r.name).join(', ')}.\nHãy đổi ví hoặc tắt lịch đó trước khi lưu trữ.`);
+    w.archived = !w.archived; await save('wallets', w); closeSheet(); render(); },
   delWallet: async () => {
     const s = F(); const n = S.transactions.filter(t => t.walletId === s.id || t.toWalletId === s.id).length;
     if (n) return alert(`Ví đang có ${n} giao dịch nên không thể xoá.\nHãy dùng “Lưu trữ” để ẩn ví mà vẫn giữ lịch sử.`);
+    const rs = recUsing(s.id);
+    if (rs.length) return alert(`Ví đang được dùng trong lịch định kỳ: ${rs.map(r => r.name).join(', ')}.\nHãy đổi ví hoặc xoá lịch đó trước.`);
     if (activeWallets().length <= 1) return toast('Cần ít nhất 1 ví');
-    if (!confirm('Xoá ví này?')) return; await remove('wallets', s.id); closeSheet(); UI.stack = UI.stack.filter(p => p !== 'wallet:' + s.id); render();
+    if (!confirm('Xoá ví này?')) return; await remove('wallets', s.id);
+    for (const it of S.incomes) if (it.walletId === s.id) { it.walletId = null; await save('incomes', it); } closeSheet(); UI.stack = UI.stack.filter(p => p !== 'wallet:' + s.id); render();
   },
   adjustWallet: d => openAdjust(d.id),
   saveAdjust: async () => {
@@ -257,7 +269,9 @@ const A = {
   saveRec: async () => {
     const s = F(); if (!(s.amount > 0)) return toast('Nhập số tiền');
     if (s.type === 'transfer' ? (!s.toWalletId || s.toWalletId === s.walletId) : !s.categoryId) return toast(s.type === 'transfer' ? 'Chọn ví nhận' : 'Chọn danh mục');
-    const r = { id: s.id || uid(), name: (s.name || '').trim() || (s.type === 'transfer' ? 'Chuyển tiền định kỳ' : cat(s.categoryId).name), type: s.type, amount: s.amount, categoryId: s.type === 'transfer' ? null : s.categoryId,
+    const prev = s.id && S.recurring.find(x => x.id === s.id);
+    const day = prev && s.nextDate && s.nextDate !== prev.nextDate ? parseD(s.nextDate).getDate() : s.day || null; // dời ngày thì các kỳ sau theo ngày mới
+    const r = { id: s.id || uid(), day, name: (s.name || '').trim() || (s.type === 'transfer' ? 'Chuyển tiền định kỳ' : cat(s.categoryId).name), type: s.type, amount: s.amount, categoryId: s.type === 'transfer' ? null : s.categoryId,
       walletId: s.walletId, toWalletId: s.type === 'transfer' ? s.toWalletId : null, freq: s.freq, interval: Math.max(1, +s.interval || 1), startDate: s.startDate || today(),
       nextDate: s.id ? (s.nextDate || today()) : (s.startDate || today()), endDate: s.endDate || '', active: !!s.active, note: s.name || '' };
     await save('recurring', r); closeSheet(); await processRecurring(); render(); toast('✅ Đã lưu lịch định kỳ');
@@ -268,7 +282,9 @@ const A = {
   debtKind: d => { F().kind = d.v; rerenderSheet(); },
   saveDebt: async () => {
     const s = F(); if (!(s.amount > 0) || !s.person?.trim()) return toast('Nhập số tiền và tên người');
+    if (s.id && s.amount < sum(s.payments || [], p => p.amount)) return toast(`Đã ${s.kind === 'borrow' ? 'trả' : 'thu'} ${moneyText(sum(s.payments, p => p.amount))}, không thể sửa thấp hơn`, 3000);
     const d = { id: s.id || uid(), kind: s.kind, person: s.person.trim(), amount: s.amount, date: s.date || today(), due: s.due || '', note: s.note || '', payments: s.payments || [], txId: s.txId || null, walletId: s.walletId || null };
+    const bad = loanFromForm(s, d); if (bad) return toast(bad, 3000);
     if (!s.id && s.walletId) {
       const tx = { id: uid(), type: d.kind === 'borrow' ? 'income' : 'expense', amount: d.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_in' : 'c_debt_out', date: d.date, note: (d.kind === 'borrow' ? 'Vay của ' : 'Cho vay: ') + d.person, debtId: d.id, createdAt: Date.now() };
       if (d.kind === 'lend' && !(await walletWarnOk(s.walletId, d.amount))) return;
@@ -278,24 +294,32 @@ const A = {
       const t = d.txId && S.transactions.find(x => x.id === d.txId);
       if (!s.walletId) { if (t) await remove('transactions', t.id); d.txId = null; }
       else {
-        const nt = Object.assign(t || { id: uid(), debtId: d.id, createdAt: Date.now() }, { type: d.kind === 'borrow' ? 'income' : 'expense', amount: d.amount, walletId: s.walletId, toWalletId: null,
+        // kiểm tra trước khi đổi dữ liệu; bấm Huỷ thì không có gì thay đổi
+        if (d.kind === 'lend' && (!t || t.walletId !== s.walletId || d.amount > t.amount) && !(await walletWarnOk(s.walletId, d.amount, t?.id))) return;
+        const nt = Object.assign({}, t || { id: uid(), debtId: d.id, createdAt: Date.now() }, { type: d.kind === 'borrow' ? 'income' : 'expense', amount: d.amount, walletId: s.walletId, toWalletId: null,
           categoryId: d.kind === 'borrow' ? 'c_debt_in' : 'c_debt_out', date: d.date, note: (d.kind === 'borrow' ? 'Vay của ' : 'Cho vay: ') + d.person });
-        if (d.kind === 'lend' && (!t || t.walletId !== s.walletId || t.type !== 'expense') && !(await walletWarnOk(s.walletId, d.amount))) return;
         await save('transactions', nt); d.txId = nt.id;
       }
     }
     await save('debts', d); closeSheet(); if (SH.length) rerenderSheet(); UI.debtTab = d.kind; render(); toast('✅ Đã lưu');
   },
   addPayment: async () => {
-    const s = F(), d = S.debts.find(x => x.id === s.id); if (!(s.amount > 0)) return toast('Nhập số tiền đã ' + (d.kind === 'borrow' ? 'trả' : 'thu'));
-    if (!confirm(`Xác nhận ${d.kind === 'borrow' ? 'đã TRẢ cho' : 'đã THU từ'} ${d.person} ${moneyText(Math.min(s.amount, debtLeft(d)))}${s.walletId ? (d.kind === 'borrow' ? ' từ ví ' : ' vào ví ') + wal(s.walletId).name : ' (không ghi ví)'}?`)) return;
-    const p = { id: uid(), date: s.date || today(), amount: Math.min(s.amount, debtLeft(d)), walletId: s.walletId || null };
-    if (s.walletId && d.kind === 'borrow' && !(await walletWarnOk(s.walletId, p.amount))) return;
-    if (s.walletId) { const tx = { id: uid(), type: d.kind === 'borrow' ? 'expense' : 'income', amount: p.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_out' : 'c_debt_in', date: p.date, note: (d.kind === 'borrow' ? 'Trả nợ ' : 'Thu nợ ') + d.person, debtId: d.id, createdAt: Date.now() }; await save('transactions', tx); p.txId = tx.id; }
+    const s = F(), d = S.debts.find(x => x.id === s.id), b = d.kind === 'borrow', g = Math.min(s.amount || 0, debtLeft(d)), l = s.interest || 0;
+    if (!(g + l > 0)) return toast('Nhập số tiền đã ' + (b ? 'trả' : 'thu'));
+    if (!confirm(`Xác nhận ${b ? 'đã TRẢ cho' : 'đã THU từ'} ${d.person} ${moneyText(g + l)}${l ? ` (gốc ${moneyText(g)}, lãi ${moneyText(l)})` : ''}${s.walletId ? (b ? ' từ ví ' : ' vào ví ') + wal(s.walletId).name : ' (không ghi ví)'}?`)) return;
+    const p = { id: uid(), date: s.date || today(), amount: g, walletId: s.walletId || null };
+    if (l) p.interest = l; if (s.k) p.k = s.k;
+    if (s.walletId && b && !(await walletWarnOk(s.walletId, g + l))) return;
+    if (s.walletId) {
+      const tx = (amount, categoryId, note) => ({ id: uid(), type: b ? 'expense' : 'income', amount, walletId: s.walletId, categoryId, date: p.date, note: note + d.person, debtId: d.id, createdAt: Date.now() });
+      if (g) { const t = tx(g, b ? 'c_debt_out' : 'c_debt_in', b ? 'Trả nợ ' : 'Thu nợ '); await save('transactions', t); p.txId = t.id; }
+      if (l) { const t = tx(l, b ? 'c_loan_int' : 'c_loan_int_in', b ? 'Trả lãi ' : 'Thu lãi '); await save('transactions', t); p.intTxId = t.id; } // lãi là chi / thu thật
+    }
     d.payments = d.payments || []; d.payments.push(p); await save('debts', d);
-    s.amount = debtLeft(d); rerenderSheet(); render(); toast(debtLeft(d) ? '✅ Đã ghi nhận' : '🎉 Đã tất toán khoản này');
+    const inst = d.rate || isInstal(d); Object.assign(s, { amount: inst ? 0 : debtLeft(d), interest: 0, k: null });
+    rerenderSheet(); render(); toast(debtLeft(d) ? '✅ Đã ghi nhận' : '🎉 Đã trả hết gốc khoản này');
   },
-  delPayment: async dd => { if (!confirm('Xoá lần thanh toán này?')) return; const d = S.debts.find(x => x.id === F().id); const p = d.payments.find(x => x.id === dd.v); d.payments = d.payments.filter(x => x.id !== dd.v); await save('debts', d); if (p?.txId) await remove('transactions', p.txId); rerenderSheet(); render(); },
+  delPayment: async dd => { if (!confirm('Xoá lần thanh toán này?')) return; const d = S.debts.find(x => x.id === F().id); const p = d.payments.find(x => x.id === dd.v); d.payments = d.payments.filter(x => x.id !== dd.v); await save('debts', d); for (const t of [p?.txId, p?.intTxId]) if (t) await remove('transactions', t); rerenderSheet(); render(); },
   delDebt: async () => {
     const id = F().id; if (!confirm('Xoá khoản này? Các giao dịch ví liên quan cũng sẽ bị xoá.')) return;
     for (const t of S.transactions.filter(t => t.debtId === id)) await remove('transactions', t.id);
@@ -335,7 +359,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.input === 'txSearch') {
-    UI.txSearch = el.value; clearTimeout(A._st);
+    UI.txSearch = el.value; UI.txLimit = 0; if (!el.value.trim()) UI.txScope = 'all'; clearTimeout(A._st);
     A._st = setTimeout(() => { const pos = el.selectionStart; render(); const n = document.querySelector('[data-input="txSearch"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { } } }, 250);
     return;
   }

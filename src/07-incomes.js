@@ -47,6 +47,10 @@ function incomeOccurrences(to, from) {
   }
   // Khoản cho vay đến hạn thu
   for (const db of S.debts) {
+    if (db.kind === 'lend' && isInstal(db)) { // trả góp: mỗi kỳ một khoản, gồm gốc và lãi
+      for (const x of loanPlan(db)) if (!x.paid && x.date <= to) out.push({ src: 'debt', id: db.id, name: `Thu nợ kỳ ${x.k}: ` + db.person, icon: '🤝', color: '#0ea5e9', date: x.date, amount: x.principal + x.interest, level: db.level || 'likely', status: x.date < t ? 'overdue' : 'pending' });
+      continue;
+    }
     if (db.kind !== 'lend' || debtLeft(db) <= 0 || !db.due || db.due > to) continue;
     out.push({ src: 'debt', id: db.id, name: 'Thu nợ: ' + db.person, icon: '🤝', color: '#0ea5e9', date: db.due, amount: debtLeft(db), level: db.level || 'likely', status: db.due < t ? 'overdue' : 'pending' });
   }
@@ -58,7 +62,9 @@ function incomeSummary(range) {
   const open = occ.filter(o => o.status !== 'received');
   const safe = sum(open.filter(o => isSafe(o.level)), o => o.amount), all = sum(open, o => o.amount);
   const received = sum(occ.filter(o => o.status === 'received' && o.date >= from), o => o.actual || 0);
-  return { from, to, occ, open, safe, all, received, overdue: open.filter(o => o.status === 'overdue') };
+  // Phần làm tăng tài sản ròng: bỏ khoản thu nợ vì khoản cho vay đã nằm trong tài sản ròng hiện tại
+  const safeNew = sum(open.filter(o => o.src !== 'debt' && isSafe(o.level)), o => o.amount);
+  return { from, to, occ, open, safe, safeNew, all, received, overdue: open.filter(o => o.status === 'overdue') };
 }
 // Cơ sở ngân sách tháng: đã nhận + còn chờ (chắc chắn/khả năng cao) + định kỳ; không gồm thu nợ
 function forecastBase(mk) {
@@ -102,12 +108,12 @@ function occRow(o) {
 }
 PAGES.incomes = function () {
   const r = UI.incRange, sm = incomeSummary(r);
-  let out = hdr('Expected Income', { right: `<button class="iconbtn" data-a="editInc">＋</button>` });
+  let out = hdr('Expected Income', { right: `<button class="iconbtn" data-a="editInc" aria-label="Thêm mới">${ico('＋')}</button>` });
   out += `<div class="seg">${Object.entries(INC_RANGES).map(([k, l]) => `<button class="${r === k ? 'on' : ''}" data-a="incRange" data-v="${k}">${l}</button>`).join('')}</div>`;
   const nw = netWorth();
   out += `<div class="hero" style="background:linear-gradient(135deg,#059669,#0ea5e9 60%,#6366f1)"><div class="lbl">Sẽ về đến ${dshort(sm.to)} · mức thận trọng</div><div class="big">${money(sm.safe)}</div>
     <div class="row"><div class="pill"><div class="lbl">Lạc quan (gồm chưa chắc)</div><div class="v">${money(sm.all)}</div></div><div class="pill"><div class="lbl">Đã nhận từ đầu tháng</div><div class="v">${money(sm.received)}</div></div></div>
-    <div class="lbl" style="margin-top:10px">Tài sản ròng dự kiến: <b>${money(nw + sm.safe)}</b> <span style="opacity:.8">(hiện tại ${short(nw)} + thận trọng)</span></div></div>`;
+    <div class="lbl" style="margin-top:10px">Tài sản ròng dự kiến: <b>${money(nw + sm.safeNew)}</b> <span style="opacity:.8">(hiện tại ${short(nw)} + thận trọng${sm.safe > sm.safeNew ? ', không cộng lại thu nợ' : ''})</span></div></div>`;
   if (sm.overdue.length) out += `<div class="banner danger"><span class="e">⏰</span><div><b>${sm.overdue.length} khoản đã quá ngày dự kiến</b><div class="small">Tổng ${moneyText(sum(sm.overdue, o => o.amount))}. Chạm từng khoản để ghi Đã nhận, dời ngày hoặc bỏ qua.</div></div></div>`;
   // Biểu đồ theo tháng
   const nM = { month: 1, '3m': 3, year: 13 - (+curMonth().slice(5)), '12m': 12 }[r];
@@ -118,7 +124,7 @@ PAGES.incomes = function () {
   // Theo mức chắc chắn
   out += `<div class="card"><h3>🎯 Theo mức độ chắc chắn</h3>${Object.entries(LEVELS).map(([k, l]) => { const v = sum(sm.open.filter(o => o.level === k), o => o.amount); return `<div class="stat"><span><span class="dot" style="display:inline-block;width:10px;height:10px;border-radius:4px;background:${l.color}"></span> ${l.name}</span><b>${money(v)}</b></div>`; }).join('')}</div>`;
   // Danh sách theo tháng
-  if (!sm.occ.length) out += emptyBox('📥', 'Chưa có khoản thu dự kiến nào.<br>Thêm lương, thưởng, tiền đề tài, hợp đồng...', `<button class="btn" data-a="editInc">＋ Thêm khoản thu dự kiến</button>`);
+  if (!sm.occ.length) out += emptyBox('📥', 'Chưa có khoản thu dự kiến nào.<br>Thêm lương, thưởng, tiền đề tài, hợp đồng...', `<button class="btn" data-a="editInc">${ico('＋')} Thêm khoản thu dự kiến</button>`);
   const groups = {}; sm.occ.forEach(o => { const k = o.status === 'overdue' ? 'overdue' : mkey(o.date); (groups[k] = groups[k] || []).push(o); });
   const keys = Object.keys(groups).sort((a, b) => a === 'overdue' ? -1 : b === 'overdue' ? 1 : a < b ? -1 : 1);
   for (const k of keys) {
@@ -126,7 +132,7 @@ PAGES.incomes = function () {
     out += `<div class="day-h"><span>${k === 'overdue' ? '⏰ Quá ngày dự kiến' : monthLabel(k)}</span><span>${money(sum(arr.filter(o => o.status !== 'received'), o => o.amount))}</span></div><div class="list">${arr.map(occRow).join('')}</div>`;
   }
   const noDue = S.debts.filter(d => d.kind === 'lend' && debtLeft(d) > 0 && !d.due);
-  if (noDue.length) out += `<div class="sec-t">Cho vay chưa có hạn thu (không tính vào tổng)</div><div class="list">${noDue.map(d => `<button class="item chev" data-a="openDebtFromInc" data-id="${d.id}">${icBox('🤝', '#0ea5e9')}<span class="mid"><div class="t">${esc(d.person)}</div><div class="s">Đặt hạn trả để đưa vào dự báo</div></span><span class="r">${money(debtLeft(d))}</span></button>`).join('')}</div>`;
+  if (noDue.length) out += `<div class="sec-t">Cho vay chưa có hạn thu (không tính vào tổng)</div><div class="list">${noDue.map(d => `<button class="item chev" data-a="openDebtFromInc" data-id="${d.id}">${icBox(ico('🤝'), '#0ea5e9')}<span class="mid"><div class="t">${esc(d.person)}</div><div class="s">Đặt hạn trả để đưa vào dự báo</div></span><span class="r">${money(debtLeft(d))}</span></button>`).join('')}</div>`;
   const items = S.incomes;
   if (items.length) out += `<div class="sec-t">Tất cả khoản đã khai báo</div><div class="list">${items.map(it => { const c = cat(it.categoryId); return `<button class="item chev" data-a="editInc" data-id="${it.id}" style="${it.active === false ? 'opacity:.5' : ''}">${icBox(c.icon, c.color)}<span class="mid"><div class="t">${esc(it.name)}</div><div class="s">${it.kind === 'repeat' ? FREQ[it.freq] + ' từ ' + dshort(it.date) : 'Một lần · ' + dshort(it.date)} · ${LEVELS[it.level || 'sure'].name}</div></span><span class="r">${money(it.amount)}</span></button>`; }).join('')}</div>`;
   out += `<p class="note">Thận trọng = Chắc chắn + Khả năng cao. Lạc quan = cả 3 mức. Lương cài ở <b>Giao dịch định kỳ</b> tự được tính (🔁), không cần nhập lại. Khoản dự kiến <b>không</b> cộng vào Tổng tài sản.</p>`;
@@ -154,7 +160,7 @@ function openIncForm(id) {
     <div class="sec-t">Danh mục thu</div><div class="catgrid">${catsOf('income').map(c => `<button class="cat ${s.categoryId === c.id ? 'on' : ''}" data-a="pickCat" data-v="${c.id}">${icBox(c.icon, c.color)}${esc(c.name)}</button>`).join('')}</div>
     <div class="sec-t">Ví nhận mặc định</div>${walletPick('walletId', s.walletId)}
     ${s.kind === 'repeat' ? '<p class="note">💡 Nếu khoản này đã cài ở <b>Giao dịch định kỳ</b> (tự ghi), đừng khai báo lại ở đây để tránh tính trùng.</p>' : ''}
-    <button class="btn" data-a="saveInc">💾 Lưu</button>${s.id ? `<button class="btn danger" data-a="delInc">🗑️ Xoá khoản dự kiến</button>` : ''}`, st);
+    <button class="btn" data-a="saveInc">${ico('💾')} Lưu</button>${s.id ? `<button class="btn danger" data-a="delInc">${ico('🗑️')} Xoá khoản dự kiến</button>` : ''}`, st);
 }
 function openOccSheet(id, date) {
   openSheet(s => {
@@ -166,12 +172,12 @@ function openOccSheet(id, date) {
       const diff = recv.amount - it.amount, late = daysBetween(s.date, recv.date);
       h += `<div class="card"><h3>✅ Đã nhận</h3><div class="stat"><span>Thực nhận</span><b class="inc">${money(recv.amount)}</b></div><div class="stat"><span>So với dự kiến</span><b class="${diff < 0 ? 'exp' : 'inc'}">${diff === 0 ? 'Đủ' : money(diff, { sign: true })}</b></div>
         <div class="stat"><span>Ngày nhận</span><span>${dshort(recv.date)}${late > 0 ? ` <span class="badge orange">trễ ${late} ngày</span>` : late < 0 ? ` <span class="badge green">sớm ${-late} ngày</span>` : ''}</span></div>${recv.walletId ? `<div class="stat"><span>Vào ví</span><span>${esc(wal(recv.walletId).name)}</span></div>` : ''}</div>
-        <button class="btn danger sm" data-a="undoRecv">↩️ Huỷ ghi nhận (xoá giao dịch thu)</button>`;
+        <button class="btn danger sm" data-a="undoRecv">${ico('↩️')} Huỷ ghi nhận (xoá giao dịch thu)</button>`;
     } else {
       h += `<div class="sec-t">Ghi nhận đã nhận tiền</div><div class="amount-box income"><div class="lbl">Số thực nhận (₫)</div><input id="amt" data-f="amount" data-money inputmode="numeric" value="${fmtInput(s.amount)}"></div>
         <div class="sec-t">Nhận vào ví</div>${walletPick('walletId', s.walletId)}<div class="field">${frow('Ngày nhận', `<input type="date" data-f="rdate" value="${s.rdate}">`)}</div>
-        <button class="btn" data-a="recvInc">✅ Đã nhận – ghi khoản thu</button>
-        <div class="grid2"><button class="btn sec sm" data-a="skipOcc">⏭️ Bỏ qua kỳ này</button><button class="btn sec sm" data-a="editInc" data-id="${it.id}">✏️ Sửa / dời ngày</button></div>`;
+        <button class="btn" data-a="recvInc">${ico('✅')} Đã nhận – ghi khoản thu</button>
+        <div class="grid2"><button class="btn sec sm" data-a="skipOcc">${ico('⏭️')} Bỏ qua kỳ này</button><button class="btn sec sm" data-a="editInc" data-id="${it.id}">${ico('✏️')} Sửa / dời ngày</button></div>`;
     }
     return h;
   }, { id, date, amount: (S.incomes.find(x => x.id === id) || {}).amount || 0, walletId: (S.incomes.find(x => x.id === id) || {}).walletId || defaultWallet(), rdate: today() });

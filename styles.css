@@ -4,13 +4,13 @@
   --card: #ffffff;
   --card2: #f6f7fc;
   --text: #14152b;
-  --muted: #6b6f8e;
+  --muted: #5b5f7d;
   --line: #e6e8f3;
   --primary: #5b4cf0;
   --primary2: #a855f7;
   --pink: #ec4899;
-  --green: #10b981;
-  --red: #ef4444;
+  --green: #047857;
+  --red: #c81e1e;
   --orange: #f59e0b;
   --blue: #3b82f6;
   --shadow: 0 6px 24px rgba(40, 40, 90, .08);
@@ -26,7 +26,9 @@
   --card: #171a33;
   --card2: #1f2342;
   --text: #eef0ff;
-  --muted: #9aa0c8;
+  --muted: #a6acd2;
+  --green: #34d399;
+  --red: #f87171;
   --line: #262a4d;
   --shadow: 0 6px 24px rgba(0, 0, 0, .35);
   color-scheme: dark;
@@ -79,7 +81,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .item:last-child { border-bottom: 0; }
 .item .ic { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; font-size: 20px; flex: none; }
 .item .mid { flex: 1; min-width: 0; }
-.item .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .t { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; }
 .item .s { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item .r { text-align: right; font-weight: 700; white-space: nowrap; }
 .item .r .s { font-weight: 400; }
@@ -105,15 +107,16 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .bud .bot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
 .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: var(--card2); color: var(--muted); }
 .badge.red { background: rgba(239,68,68,.15); color: var(--red); }
-.badge.orange { background: rgba(245,158,11,.15); color: #d97706; }
+.badge.orange { background: rgba(245,158,11,.15); color: #92400e; }
+:root[data-theme="dark"] .badge.orange { color: #fbbf24; }
 .badge.green { background: rgba(16,185,129,.15); color: var(--green); }
 
 /* Segmented */
 .seg { display: flex; background: var(--card2); border-radius: 14px; padding: 4px; gap: 4px; margin-bottom: 14px; }
 .seg button { flex: 1; padding: 9px 6px; border-radius: 11px; font-weight: 600; font-size: 14px; color: var(--muted); }
 .seg button.on { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-.seg.type button.on[data-v="expense"] { background: var(--red); color: #fff; }
-.seg.type button.on[data-v="income"] { background: var(--green); color: #fff; }
+.seg.type button.on[data-v="expense"] { background: #c81e1e; color: #fff; }
+.seg.type button.on[data-v="income"] { background: #047857; color: #fff; }
 .seg.type button.on[data-v="transfer"] { background: var(--blue); color: #fff; }
 
 .monthbar { display: flex; align-items: center; justify-content: space-between; background: var(--card); border-radius: 16px;
@@ -174,7 +177,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .quick button { padding: 6px 10px; border-radius: 10px; background: var(--card2); font-size: 13px; font-weight: 600; }
 .catgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
 .cat { background: var(--card); border-radius: 16px; padding: 10px 4px 8px; text-align: center; font-size: 11.5px; font-weight: 600; box-shadow: var(--shadow);
-  border: 2px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  border: 2px solid transparent; overflow: hidden; line-height: 1.2; }
 .cat .ic { font-size: 22px; width: 40px; height: 40px; border-radius: 13px; margin: 0 auto 4px; display: grid; place-items: center; }
 .cat.on { border-color: var(--primary); }
 .walletpick { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 10px; padding: 2px 0 6px; scrollbar-width: none; }
@@ -197,7 +200,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .switch span { position: absolute; inset: 0; background: var(--line); border-radius: 30px; transition: .2s; }
 .switch span::before { content: ""; position: absolute; width: 26px; height: 26px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
-.switch input:checked + span { background: var(--green); }
+.switch input:checked + span { background: #059669; }
 .switch input:checked + span::before { transform: translateX(20px); }
 .search { width: 100%; border: 0; outline: none; background: var(--card); border-radius: 14px; padding: 11px 14px; margin-bottom: 12px; box-shadow: var(--shadow); font-size: 16px; }
 
@@ -296,3 +299,53 @@ button.stat:active, button.pill:active, button.card:active { opacity: .7; }
   #print i{display:inline-block;width:10px;height:10px;border-radius:3px}
   #print .pf{margin-top:14px;color:#94a3b8;font-size:9px}
 }
+
+/* ---- Màn ghi giao dịch gọn + Hoàn tác ---- */
+.row-t { display: flex; justify-content: space-between; align-items: center; }
+.row-t button { color: var(--primary); font-weight: 600; font-size: 13px; padding: 10px 0 10px 16px; margin: -10px 0; }
+:root[data-theme="dark"] .row-t button { color: #a5b4fc; }
+.txform .seg { margin-bottom: 10px; }
+.txform .amount-box { padding: 10px 14px; }
+.txform .amount-box input { font-size: 32px; padding: 0; }
+.txform .quick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.txform .quick button { padding: 9px 0; font-size: 12.5px; }
+.txform .sec-t { margin: 10px 4px 6px; }
+.txform .catgrid { gap: 6px; }
+.txform .chips { margin-bottom: 4px; }
+.savebar { position: sticky; bottom: calc(-1 * (var(--sab) + 18px)); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--bg); padding-bottom: calc(var(--sab) + 6px); margin-bottom: calc(-1 * (var(--sab) + 12px)); }
+.savebar .btn { margin: 8px 0 4px; padding: 14px 6px; }
+#toast .toast-act { color: #a5b4fc; font-weight: 700; margin-left: 14px; padding: 8px 4px; }
+#toast:has(.toast-act) { display: flex; align-items: center; width: max-content; padding-block: 4px; }
+
+/* ---- Trang chủ tuỳ chỉnh ---- */
+.remind { width: 100%; text-align: left; color: inherit; padding: 9px 14px; }
+.remind .mid { flex: 1; min-width: 0; }
+.remind .small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-theme="dark"] .banner .x { color: #a5b4fc; }
+.mv { width: 40px; height: 40px; border-radius: 12px; background: var(--card2); font-size: 18px; flex: none; }
+.mv:disabled { opacity: .3; }
+
+/* ---- Biểu tượng nét mảnh, chữ rõ, cử chỉ ---- */
+.ico { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; flex: none; }
+.ic .ico { width: 22px; height: 22px; vertical-align: middle; }
+.iconbtn .ico { width: 21px; height: 21px; }
+#tabbar button .i { filter: none; opacity: 1; height: 24px; }
+#tabbar button .i .ico { width: 24px; height: 24px; }
+#tabbar .fab .ico { width: 28px; height: 28px; stroke-width: 2.4; }
+.cat { display: flex; flex-direction: column; align-items: center; }
+.cat .ic { margin-bottom: 4px; flex: none; }
+.txform .cat { padding: 7px 3px 6px; }
+.txform .cat .ic { width: 36px; height: 36px; margin-bottom: 3px; }
+button, .item, .chip { touch-action: manipulation; }
+.sheet { overscroll-behavior: contain; }
+.list .item[data-a="editTx"] { position: relative; touch-action: pan-y; }
+.item.swiping::after { content: "Xoá"; position: absolute; left: 100%; top: 0; bottom: 0; width: 100%; padding-left: 22px; display: flex; align-items: center; background: #b91c1c; color: #fff; font-weight: 700; opacity: .75; }
+.item.willdel::after { opacity: 1; content: "Thả để xoá"; }
+:root[data-theme="dark"] .ic .ico { filter: brightness(1.55); }
+.item .mid .s { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.item > select { max-width: 48%; text-overflow: ellipsis; }
+.say { display: flex; gap: 8px; margin-bottom: 14px; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 6px 6px 6px 14px; }
+.say input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 16px; color: var(--text); outline: none; }
+.say button { padding: 9px 16px; border-radius: 12px; font-weight: 700; font-size: 14px; background: rgba(79,70,229,.12); color: var(--primary, #4f46e5); }
+:root[data-theme="dark"] .say button { color: #a5b4fc; }
+.lg .n { min-width: 0; white-space: normal; }

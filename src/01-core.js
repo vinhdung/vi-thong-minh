@@ -1,6 +1,5 @@
-'use strict';
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -49,21 +48,23 @@ function dateLabel(s) {
 function dshort(s) { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; }
 function daysBetween(a, b) { return Math.round((parseD(b) - parseD(a)) / 86400000); }
 
-function toast(msg, ms = 2200) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+function toast(msg, ms = 2200, act) {
+  const t = $('#toast'); t.textContent = msg;
+  if (act) { const b = document.createElement('button'); b.className = 'toast-act'; b.dataset.a = act.a; b.textContent = act.label; t.append(b); } t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 function haptic() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } }
 
 // ================= IndexedDB =================
-const STORES = ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'incomes', 'kv'];
+const STORES = ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'incomes', 'holdings', 'kv'];
 const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('vi-thong-minh', 2);
+      const r = indexedDB.open('vi-thong-minh', 3);
       r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
-      r.onsuccess = () => { this.db = r.result; res(); };
+      r.onsuccess = () => { this.db = r.result; this.db.onversionchange = () => this.db.close(); res(); };
+      r.onblocked = () => alert('App đang mở ở một cửa sổ khác. Hãy đóng cửa sổ đó rồi mở lại app để hoàn tất cập nhật.');
       r.onerror = () => rej(r.error);
     });
   },
@@ -77,11 +78,20 @@ const DB = {
       const t = this.db.transaction(store, 'readwrite'); const os = t.objectStore(store);
       arr.forEach(o => os.put(o)); t.oncomplete = () => res(); t.onerror = () => rej(t.error);
     });
+  },
+  /* Thay toàn bộ dữ liệu trong MỘT giao dịch: lỗi ở bất kỳ bước nào thì dữ liệu cũ còn nguyên */
+  replaceAll(map) {
+    return new Promise((res, rej) => {
+      const t = this.db.transaction(STORES, 'readwrite'); let err = null;
+      t.oncomplete = () => res(); t.onabort = t.onerror = () => rej(err || t.error || new Error('Không ghi được dữ liệu'));
+      try { for (const s of STORES) { const os = t.objectStore(s); os.clear(); (map[s] || []).forEach(o => os.put(o)); } }
+      catch (e) { err = e; t.abort(); }
+    });
   }
 };
 
 // ================= Trạng thái =================
-const S = { wallets: [], categories: [], transactions: [], goals: [], recurring: [], debts: [], incomes: [], settings: null };
+const S = { wallets: [], categories: [], transactions: [], goals: [], recurring: [], debts: [], incomes: [], holdings: [], settings: null };
 const UI = { incRange: 'month', tab: 'home', stack: [], month: curMonth(), txFilter: 'all', txWallet: '', txCat: '', txSearch: '', repType: 'expense', catType: 'expense', debtTab: 'borrow', hide: false };
 
 const JARS = {
@@ -111,7 +121,7 @@ const DEFAULT_SETTINGS = {
   rule: { needs: 50, wants: 30, savings: 20 },
   catBudgets: {}, pinHash: null, pinSalt: null, bioId: null, lockAfter: 1,
   remindDaily: true, remindHour: 20, lastBackup: null, backupEvery: 7, hideAmounts: false,
-  onboarded: false, lastWalletId: null, bkPass: null, incomeSource: 'forecast', incRange: 'month', installedHintDismissed: false, createdAt: null
+  onboarded: false, lastWalletId: null, bkPass: null, incomeSource: 'forecast', incRange: 'month', installedHintDismissed: false, home: null, createdAt: null
 };
 
 function defaultCategories() {
@@ -147,6 +157,10 @@ function defaultCategories() {
     // Danh mục hệ thống – không tính vào báo cáo thu/chi
     { id: 'c_debt_in', name: 'Vay / Thu nợ', icon: '🤝', color: '#0ea5e9', type: 'income', system: true, nr: true },
     { id: 'c_debt_out', name: 'Cho vay / Trả nợ', icon: '🤝', color: '#0ea5e9', type: 'expense', system: true, nr: true },
+    { id: 'c_loan_int', name: 'Lãi vay', icon: '💸', color: '#dc2626', type: 'expense', jar: 'NEC', group: 'needs', system: true },
+    { id: 'c_loan_int_in', name: 'Lãi cho vay', icon: '💰', color: '#059669', type: 'income', system: true },
+    { id: 'c_inv_sell', name: 'Bán đầu tư', icon: '📈', color: '#10b981', type: 'income', system: true, nr: true },
+    { id: 'c_save_in', name: 'Rút tiền để dành', icon: '🐷', color: '#8b5cf6', type: 'income', system: true, nr: true },
     { id: 'c_adj_in', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'income', system: true, nr: true },
     { id: 'c_adj_out', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'expense', system: true, nr: true }
   ];
@@ -170,6 +184,7 @@ async function loadAll() {
   for (const s of STORES) if (s !== 'kv') S[s] = await DB.all(s);
   const kv = await DB.all('kv');
   S.settings = Object.assign({}, DEFAULT_SETTINGS, kv.find(k => k.id === 'settings') || {});
+  UI.undo = kv.find(k => k.id === 'restore_undo') || null;
   // Bổ sung danh mục hệ thống nếu thiếu
   if (!S.categories.length) { S.categories = defaultCategories(); await DB.bulk('categories', S.categories); }
   else {
@@ -184,11 +199,12 @@ async function loadAll() {
 
 // ================= Truy vấn & tính toán =================
 const cat = id => S.categories.find(c => c.id === id) || { id, name: 'Không rõ', icon: '❔', color: '#94a3b8', type: 'expense' };
-const wal = id => S.wallets.find(w => w.id === id) || { id, name: '(đã xoá)', icon: '❔', color: '#94a3b8', type: 'cash' };
+const wal = id => S.wallets.find(w => w.id === id) || { id, name: id ? '(đã xoá)' : 'Không ghi ví', icon: '❔', color: '#94a3b8', type: 'cash' };
 const activeWallets = () => S.wallets.filter(w => !w.archived).sort((a, b) => (a.order || 0) - (b.order || 0));
 const isReport = t => t.type !== 'transfer' && !cat(t.categoryId).nr;
 
-function walletBalance(wid, upto) {
+// Mặc định tính đến hôm nay: giao dịch ghi trước cho ngày tương lai chưa làm đổi số dư
+function walletBalance(wid, upto = today()) {
   const w = wal(wid); let b = Number(w.initial) || 0;
   for (const t of S.transactions) {
     if (upto && t.date > upto) continue;
@@ -199,26 +215,62 @@ function walletBalance(wid, upto) {
   return b;
 }
 function debtLeftAt(d, upto) { if (upto && d.date > upto) return 0; return Math.max(0, d.amount - sum((d.payments || []).filter(p => !upto || p.date <= upto), p => p.amount)); }
+/* Tiền để dành = khoản chi nhóm Tiết kiệm & Đầu tư / góp mục tiêu (đã rời ví nhưng vẫn là tài sản) − phần đã rút.
+   Chỉ tính tiền thật sự ra khỏi ví: khoản góp "Không ghi ví" vẫn nằm trong số dư ví nên không cộng lại. */
+const isSaving = t => t.type === 'expense' && (!!t.goalId || !!t.holdId || cat(t.categoryId).group === 'savings');
+function savedMap(upto = today()) {
+  const m = {};
+  for (const t of S.transactions) {
+    if (upto && t.date > upto) continue;
+    const out = t.categoryId === 'c_save_in'; if (!out && (!isSaving(t) || t.holdId)) continue; // khoản có holdId đã tính theo giá trị ở mục Đầu tư
+    const k = t.goalId ? 'g:' + t.goalId : 'c:' + (out ? t.srcCat || 'c_saving' : t.categoryId);
+    m[k] = (m[k] || 0) + (out ? -t.amount : t.amount);
+  }
+  return m;
+}
+const savedTotal = (upto = today()) => sum(Object.values(savedMap(upto)));
+function savedMeta(k) {
+  const id = k.slice(2);
+  if (k[0] === 'g') { const g = S.goals.find(x => x.id === id); return g ? { name: g.name, icon: g.icon, color: g.color, goal: true } : { name: 'Mục tiêu đã xoá', icon: '🏆', color: '#94a3b8' }; }
+  return cat(id);
+}
+const debtNow = d => debtLeftAt(d, today());
 function assetsLiab() {
   const bs = activeWallets().filter(w => w.includeTotal !== false).map(w => walletBalance(w.id));
-  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtLeft);
-  const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtLeft);
+  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtNow) + savedTotal() + investTotal();
+  const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtNow);
   return { assets, liab };
 }
-/* Tài sản ròng = số dư các ví tính vào tổng + khoản cho vay chưa thu − khoản đi vay chưa trả */
-function netWorth(upto) {
+/* Tài sản ròng = số dư các ví tính vào tổng + tiền để dành + đầu tư theo giá hiện tại + khoản cho vay chưa thu − khoản đi vay chưa trả */
+function netWorth(upto = today()) {
   const w = sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id, upto));
-  return w + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
+  return w + savedTotal(upto) + investTotal(upto) + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
 }
 
 function txInMonth(mk) { return S.transactions.filter(t => t.date.startsWith(mk)); }
 function monthStats(mk) {
-  const txs = txInMonth(mk).filter(isReport);
+  const t0 = today(), txs = txInMonth(mk).filter(t => t.date <= t0 && isReport(t)); // chỉ tính khoản đã phát sinh
   const inc = sum(txs.filter(t => t.type === 'income'), t => t.amount);
   const exp = sum(txs.filter(t => t.type === 'expense'), t => t.amount);
   const byCat = {};
   for (const t of txs) byCat[t.categoryId] = (byCat[t.categoryId] || 0) + t.amount;
-  return { inc, exp, net: inc - exp, byCat, txs };
+  // saved: phần chi để dành; rate: tỷ lệ tiết kiệm = (thu − chi tiêu dùng) ÷ thu
+  const saved = sum(txs.filter(isSaving), t => t.amount);
+  return { inc, exp, net: inc - exp, saved, rate: inc ? (inc - exp + saved) / inc * 100 : null, byCat, txs };
+}
+/* Dự báo chi cả tháng này = đã chi + mức chi thường ngày × số ngày còn lại + khoản đã biết trước.
+   Mức thường ngày bỏ khoản định kỳ, tiền để dành và 3 khoản lớn nhất để tiền nhà, mua sắm lớn không bị nhân lên. */
+function forecastMonth() {
+  const mk = curMonth(), t = today(), n = +t.slice(8), left = daysInMonth(mk) - n, end = `${mk}-${pad2(daysInMonth(mk))}`;
+  const spent = monthStats(mk).txs.filter(x => x.type === 'expense'), exp = sum(spent, x => x.amount);
+  const usual = spent.filter(x => !x.recurringId && !isSaving(x)).sort((a, b) => b.amount - a.amount).slice(3);
+  const perDay = sum(usual, x => x.amount) / n;
+  let known = sum(S.transactions.filter(x => x.date > t && x.date <= end && x.type === 'expense' && isReport(x)), x => x.amount);
+  for (const r of S.recurring) {
+    if (!r.active || r.type !== 'expense') continue;
+    let d = r.nextDate, g = 0; while (d && d <= end && (!r.endDate || d <= r.endDate) && g++ < 40) { if (d > t) known += r.amount; d = nextOccur(r, d); }
+  }
+  return { exp, perDay, left, known, total: exp + perDay * left + known };
 }
 function sortTx(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0); }
 
@@ -292,7 +344,7 @@ function nextOccur(r, from) {
   else if (r.freq === 'weekly') d.setDate(d.getDate() + 7 * iv);
   else if (r.freq === 'yearly') d.setFullYear(d.getFullYear() + iv);
   else {
-    const day = parseD(r.startDate).getDate();
+    const day = r.day || parseD(r.startDate).getDate(); // r.day: ngày trong tháng do người dùng dời lịch
     const y = d.getFullYear(), m = d.getMonth() + iv;
     const nd = new Date(y, m, 1); const dim = new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate();
     nd.setDate(Math.min(day, dim)); return dstr(nd);
@@ -300,10 +352,12 @@ function nextOccur(r, from) {
   return dstr(d);
 }
 const FREQ = { daily: 'Hằng ngày', weekly: 'Hằng tuần', monthly: 'Hằng tháng', yearly: 'Hằng năm' };
+const recMissingWallet = r => (r.type === 'transfer' ? [r.walletId, r.toWalletId] : [r.walletId]).some(id => !S.wallets.some(w => w.id === id));
 async function processRecurring() {
-  const t = today(); let n = 0;
+  const t = today(); let n = 0, lost = 0;
   for (const r of S.recurring) {
     if (!r.active) continue; let guard = 0;
+    if (recMissingWallet(r)) { if (r.nextDate <= t) lost++; continue; } // chờ chọn lại ví rồi mới ghi, tránh tiền rơi vào ví đã xoá
     while (r.nextDate && r.nextDate <= t && (!r.endDate || r.nextDate <= r.endDate) && guard++ < 400) {
       const tx = { id: uid(), type: r.type, amount: r.amount, walletId: r.walletId, toWalletId: r.toWalletId || null, categoryId: r.type === 'transfer' ? null : r.categoryId,
         date: r.nextDate, note: r.note || r.name || '', recurringId: r.id, createdAt: Date.now() };
@@ -313,6 +367,7 @@ async function processRecurring() {
     if (r.endDate && r.nextDate > r.endDate) r.active = false;
     await save('recurring', r);
   }
+  if (lost) setTimeout(() => toast(`⚠️ ${lost} lịch định kỳ chưa ghi được vì ví đã bị xoá. Vào Định kỳ để chọn ví khác.`, 4500), n ? 3200 : 600);
   if (n) setTimeout(() => toast(`🔁 Đã tự ghi ${n} giao dịch định kỳ`), 600);
 }
 

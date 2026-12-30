@@ -67,6 +67,7 @@ function anMeta(dim, k) {
 }
 function anTx(f, t) {
   const consume = UI.an.consume, out = [];
+  if (t > today()) t = today(); // khoản ghi trước chưa tính là đã chi
   for (const x of S.transactions) {
     if (x.type !== 'expense' || x.date < f || x.date > t || !isReport(x)) continue;
     if (consume && cat(x.categoryId).group === 'savings') continue;
@@ -174,7 +175,7 @@ function viewAnalytics() {
   if (a.unit === 'custom') h += `<div class="field">${frow('Từ ngày', `<input type="date" data-change="anField" data-k="from" value="${R.f}">`)}${frow('Đến ngày', `<input type="date" data-change="anField" data-k="to" value="${R.t}">`)}</div>`;
   else h += `<div class="monthbar"><button data-a="anShift" data-v="-1">‹</button><span class="m">${rangeLabel(R.f, R.t)}</span><button data-a="anShift" data-v="1" ${R.t >= today() ? 'style="opacity:.3"' : ''}>›</button></div>`;
   h += `<div class="seg">${Object.entries(AN_DIMS).map(([k, l]) => `<button class="${a.dim === k ? 'on' : ''}" data-a="anDim" data-v="${k}">${l}</button>`).join('')}</div>`;
-  h += `<div class="list"><div class="item">${icBox('🛒', '#ec4899')}<span class="mid"><div class="t">Chỉ chi tiêu dùng</div><div class="s">Bỏ Tiết kiệm & Đầu tư khỏi phân tích</div></span><label class="switch"><input type="checkbox" data-change="anField" data-k="consume" ${a.consume ? 'checked' : ''}><span></span></label></div></div>`;
+  h += `<div class="list"><div class="item">${icBox(ico('🛒'), '#ec4899')}<span class="mid"><div class="t">Chỉ chi tiêu dùng</div><div class="s">Bỏ Tiết kiệm & Đầu tư khỏi phân tích</div></span><label class="switch"><input type="checkbox" data-change="anField" data-k="consume" ${a.consume ? 'checked' : ''}><span></span></label></div></div>`;
   // KPI
   const big = R.txs.reduce((m, x) => x.amount > (m?.amount || 0) ? x : m, null);
   h += `<div class="hero" style="background:linear-gradient(135deg,#0f172a,#4f46e5 60%,#db2777)"><div class="lbl">Tổng chi · ${rangeLabel(R.f, R.t)}</div><div class="big">${money(R.total)}</div>
@@ -196,7 +197,7 @@ function viewAnalytics() {
   h += `<div class="card" style="padding:12px"><h3>📋 Bảng thống kê</h3><div style="overflow-x:auto"><table class="antable"><thead><tr><th>Hạng mục</th><th>Số tiền</th><th>%</th><th>Số khoản</th><th>So sánh</th></tr></thead><tbody>
     ${R.groups.map(x => { const m = anMeta(R.dim, x.k), b = R.gB.get(x.k)?.v || 0, aV = R.gA.get(x.k)?.v || 0; return `<tr data-a="anItem" data-v="${esc(x.k)}"><td>${m.icon || ''} ${esc(m.name)}</td><td class="num">${fmtN(x.v)}</td><td class="num">${(x.v / R.total * 100).toFixed(1)}</td><td class="num">${x.n}</td><td class="num">${chgBadge(aV, b)}</td></tr>`; }).join('')}
     <tr class="tot"><td>Tổng cộng</td><td class="num">${fmtN(R.total)}</td><td class="num">100</td><td class="num">${R.txs.length}</td><td class="num">${chgBadge(R.totA, R.totB)}</td></tr></tbody></table></div></div>`;
-  h += `<div class="grid2"><button class="btn sec sm" data-a="anExcel">📊 Xuất Excel</button><button class="btn sec sm" data-a="anPdf">📄 Xuất PDF</button></div>`;
+  h += `<div class="grid2"><button class="btn sec sm" data-a="anExcel">${ico('📊')} Xuất Excel</button><button class="btn sec sm" data-a="anPdf">${ico('📄')} Xuất PDF</button></div>`;
   h += `<p class="note">Chỉ tính chi thật (như Sổ thu chi & Báo cáo): không gồm chuyển ví, vay/cho vay, trả nợ, điều chỉnh số dư.${a.consume ? ' Đang loại Tiết kiệm & Đầu tư.' : ''} Đơn vị bảng: ₫.</p>`;
   return h;
 }

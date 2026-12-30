@@ -20,14 +20,14 @@ const EXPLAIN = {
   inc: () => explainFlow('income'),
   exp: () => explainFlow('expense'),
   rate() {
-    const mk = curMonth(), st = monthStats(mk), r = st.inc ? st.net / st.inc * 100 : null;
+    const mk = curMonth(), st = monthStats(mk), r = st.rate, kept = st.net + st.saved;
     let h = shHead('Tỷ lệ tiết kiệm', null, '', 'Đóng');
-    h += formula([['Thu nhập tháng', money(st.inc), 'inc'], ['− Chi tiêu tháng', money(st.exp), 'exp'], ['= Phần còn lại', money(st.net, { sign: true }), st.net >= 0 ? 'inc' : 'exp'], ['Tỷ lệ = Còn lại ÷ Thu nhập', r == null ? 'Chưa có thu nhập' : r.toFixed(1) + '%']]);
+    h += formula([['Thu nhập tháng', money(st.inc), 'inc'], ['− Chi tiêu tháng', money(st.exp), 'exp'], ['+ Tiền để dành nằm trong chi', money(st.saved)], ['= Phần giữ lại được', money(kept, { sign: true }), kept >= 0 ? 'inc' : 'exp'], ['Tỷ lệ = Giữ lại ÷ Thu nhập', r == null ? 'Chưa có thu nhập' : r.toFixed(1) + '%']]);
     const verdict = r == null ? 'Chưa ghi khoản thu nào trong tháng nên chưa tính được.' : r >= 30 ? '🌟 Rất tốt – trên 30%.' : r >= 20 ? '✅ Đạt chuẩn 20% (quy tắc 50/30/20).' : r >= 10 ? '⚠️ Dưới chuẩn 20% – nên rà soát nhóm Hưởng thụ/Mong muốn.' : r >= 0 ? '⛔ Thấp – dưới 10%.' : '⛔ Chi vượt thu trong tháng.';
     h += `<div class="banner ${r != null && r >= 20 ? 'info' : 'warn'}"><span class="e">📌</span><div>${verdict}${mk === curMonth() ? '<div class="small">Tháng chưa kết thúc, tỷ lệ sẽ giảm dần khi phát sinh thêm chi tiêu.</div>' : ''}</div></div>`;
-    const rows = []; for (let i = 5; i >= 0; i--) { const m = addMonth(mk, -i), s = monthStats(m); rows.push({ m, r: s.inc ? s.net / s.inc * 100 : null, s }); }
+    const rows = []; for (let i = 5; i >= 0; i--) { const m = addMonth(mk, -i), s = monthStats(m); rows.push({ m, r: s.rate, s }); }
     h += `<div class="card"><h3>📈 6 tháng gần nhất</h3>${rows.map(x => `<div class="bud"><div class="top">${monthLabel(x.m)}<span class="amt ${x.r != null && x.r < 0 ? 'exp' : ''}">${x.r == null ? '—' : x.r.toFixed(0) + '%'}</span></div><div class="prog ${x.r != null && x.r < 10 ? 'over' : x.r != null && x.r < 20 ? 'warn' : ''}"><i style="width:${x.r == null ? 0 : clamp(x.r, 0, 100)}%"></i></div><div class="bot"><span>Thu ${short(x.s.inc)}</span><span>Chi ${short(x.s.exp)}</span></div></div>`).join('')}</div>`;
-    h += `<p class="note">Chỉ tính thu/chi thật. Không gồm chuyển tiền giữa các ví, vay/cho vay, thu/trả nợ và điều chỉnh số dư. Khoản góp mục tiêu (danh mục Tiết kiệm/Đầu tư) vẫn tính là chi.</p>`;
+    h += `<p class="note">Chỉ tính thu/chi thật. Không gồm chuyển tiền giữa các ví, vay/cho vay, thu/trả nợ và điều chỉnh số dư. Tiền góp mục tiêu, tiết kiệm, đầu tư vẫn nằm trong tổng Chi nhưng được coi là tiền giữ lại khi tính tỷ lệ này.</p>`;
     return h;
   },
   avg() {
@@ -36,7 +36,7 @@ const EXPLAIN = {
     const max = days.reduce((a, b) => b.v > a.v ? b : a, { v: 0 }), noSpend = days.filter(x => !x.v).length;
     const big = st.txs.filter(t => t.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 3), bigSum = sum(big, t => t.amount);
     let h = shHead('Chi trung bình/ngày', null, '', 'Đóng');
-    h += formula([['Chi tiêu từ 01 đến hôm nay', money(st.exp), 'exp'], ['÷ Số ngày đã qua', n + ' ngày'], ['= Trung bình/ngày', money(st.exp / n)], ['Dự báo chi cả tháng (× ' + dim + ' ngày)', money(st.exp / n * dim)], ['Bỏ 3 khoản lớn nhất, TB/ngày còn', money((st.exp - bigSum) / n)]]);
+    h += formula([['Chi tiêu từ 01 đến hôm nay', money(st.exp), 'exp'], ['÷ Số ngày đã qua', n + ' ngày'], ['= Trung bình/ngày', money(st.exp / n)], ...(fc => [['Mức chi thường ngày (bỏ khoản lớn, định kỳ, để dành)', money(fc.perDay)], [`Dự báo cả tháng = đã chi + thường ngày × ${fc.left} ngày${fc.known ? ' + ' + short(fc.known) + ' đã biết trước' : ''}`, money(fc.total)]])(forecastMonth()), ['Bỏ 3 khoản lớn nhất, TB/ngày còn', money((st.exp - bigSum) / n)]]);
     h += `<div class="card"><h3>📅 Chi từng ngày trong tháng</h3>${barChart(days.map((x, i) => ({ label: (i + 1) % 5 === 0 || i === 0 ? String(i + 1) : '', b: x.v, hl: x.d === max.d })), { single: true, h: 140 })}
       <div class="stat"><span>Ngày chi nhiều nhất</span><b>${max.d ? dshort(max.d) + ' · ' + moneyText(max.v) : '—'}</b></div><div class="stat"><span>Số ngày không chi</span><b>${noSpend}/${n}</b></div></div>`;
     if (big.length) h += `<div class="sec-t">3 khoản lớn kéo trung bình lên</div>${txMini(big)}`;
@@ -64,13 +64,18 @@ const EXPLAIN = {
     const adj = sum(txs.filter(x => x.categoryId === 'c_adj_in'), x => x.amount) - sum(txs.filter(x => x.categoryId === 'c_adj_out'), x => x.amount);
     const rec = d => sum(S.debts.filter(x => x.kind === 'lend'), x => debtLeftAt(x, d)) - sum(S.debts.filter(x => x.kind === 'borrow'), x => debtLeftAt(x, d));
     const debtTx = sum(txs.filter(x => x.categoryId === 'c_debt_in'), x => x.amount) - sum(txs.filter(x => x.categoryId === 'c_debt_out'), x => x.amount);
-    const debtEff = rec(t) - rec(pe) + debtTx, other = delta - (inc - exp) - adj - debtEff;
+    const debtEff = rec(t) - rec(pe) + debtTx, 
+      savedEff = savedTotal(t) - savedTotal(pe) + sum(txs.filter(x => x.categoryId === 'c_save_in' && x.walletId), x => x.amount),
+      invEff = investTotal(t) - investTotal(pe) + sum(txs.filter(x => x.categoryId === 'c_inv_sell' && x.walletId), x => x.amount),
+      other = delta - (inc - exp) - adj - debtEff - savedEff - invEff;
     let h = shHead('Biến động tài sản ròng', null, '', 'Đóng');
     h += formula([['Tài sản ròng cuối ' + monthLabel(addMonth(mk, -1)).toLowerCase(), money(before)], ['Tài sản ròng hiện tại', money(now)], ['= Thay đổi từ đầu tháng', money(delta, { sign: true }), delta >= 0 ? 'inc' : 'exp']]);
     const row = (l, v, sub, act) => `<button class="stat" style="width:100%;color:inherit;text-align:left" ${act || ''}><span>${l}${sub ? `<div class="small muted">${sub}</div>` : ''}</span><b class="${v > 0 ? 'inc' : v < 0 ? 'exp' : ''}">${money(v, { sign: true })}</b></button>`;
     h += `<div class="card"><h3>🧩 Thay đổi đến từ đâu</h3>
       ${row('⬇ Thu nhập', inc, 'Lương, thưởng, thu khác…', 'data-a="explain" data-v="inc"')}
       ${row('⬆ Chi tiêu', -exp, 'Mọi khoản chi thật trong tháng', 'data-a="explain" data-v="exp"')}
+      ${savedEff ? row('🐷 Tiền để dành', savedEff, 'Tiết kiệm, đầu tư, góp mục tiêu: đã trừ ở Chi tiêu nhưng vẫn là tài sản', 'data-a="openSaved"') : ''}
+      ${invEff ? row('📈 Đầu tư', invEff, 'Khoản mới mua (đã trừ ở Chi tiêu) và thay đổi giá') : ''}
       ${adj ? row('⚖️ Điều chỉnh số dư', adj, 'Chênh lệch khi bạn khớp số dư ví với thực tế') : ''}
       ${Math.abs(debtEff) > 0 ? row('🤝 Vay / cho vay không ghi ví', debtEff, 'Khoản phải thu/phải trả mới thêm hoặc xoá mà không qua ví') : ''}
       ${Math.abs(other) > 0 ? row('📦 Khác', other, 'Ví mới/sửa số dư ban đầu, chuyển sang ví không tính vào tổng') : ''}
@@ -90,13 +95,13 @@ const EXPLAIN = {
   }
 };
 function explainFlow(type) {
-  const mk = curMonth(), st = monthStats(mk), all = txInMonth(mk).filter(t => t.type === type);
+  const mk = curMonth(), st = monthStats(mk), all = txInMonth(mk).filter(t => t.type === type && t.date <= today());
   const rep = all.filter(isReport), total = sum(rep, t => t.amount), ex = all.filter(t => !isReport(t));
   const prev = monthStats(addMonth(mk, -1)), pv = type === 'income' ? prev.inc : prev.exp;
   const isI = type === 'income';
   let h = shHead(`${isI ? 'Thu nhập' : 'Chi tiêu'} ${monthLabel(mk).toLowerCase()}`, null, '', 'Đóng');
   h += formula([[`Tổng ${rep.length} khoản ${isI ? 'thu' : 'chi'} thật`, money(total), isI ? 'inc' : 'exp'],
-    ...(ex.length ? [[`Không tính: ${ex.length} khoản vay/nợ, điều chỉnh`, money(sum(ex, t => t.amount)), 'muted']] : []),
+    ...(ex.length ? [[`Không tính: ${ex.length} khoản vay/nợ, rút để dành, điều chỉnh`, money(sum(ex, t => t.amount)), 'muted']] : []),
     ['Tháng trước (cả tháng)', money(pv)], ...(isI ? [] : [['Trung bình/ngày', money(total / new Date().getDate())]])]);
   h += `<div class="card"><h3>🍩 Theo danh mục <span class="more small muted" style="font-weight:400">chạm để lọc</span></h3>${catBreakdown(rep, total)}</div>`;
   if (rep.length) h += `<div class="card"><h3>👛 Theo ví</h3>${walletBreakdown(rep)}</div>`;

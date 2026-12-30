@@ -103,17 +103,19 @@ function exportExcel() {
   for (const t of txs) s1.rows.push([{ date: t.date }, TYPE_VN[t.type], t.amount, t.type === 'transfer' ? '' : cat(t.categoryId).name, wal(t.walletId).name, t.toWalletId ? wal(t.toWalletId).name : '', t.note || '']);
   const s2 = { name: 'Ví', widths: [24, 16, 18], rows: [['Ví', 'Loại', 'Số dư hiện tại (VND)']] };
   for (const w of S.wallets) s2.rows.push([w.name + (w.archived ? ' (lưu trữ)' : ''), WTYPES[w.type]?.name || w.type, walletBalance(w.id)]);
-  const months = [...new Set(txs.map(t => mkey(t.date)))].sort();
+  const months = [...new Set(txs.filter(t => t.date <= today()).map(t => mkey(t.date)))].sort();
   const s3 = { name: 'Tổng hợp tháng', widths: [10, 18, 18, 18, 14], rows: [['Tháng', 'Thu nhập', 'Chi tiêu', 'Chênh lệch', 'Tỷ lệ tiết kiệm']] };
   const s4 = { name: 'Theo danh mục', widths: [10, 26, 8, 18], rows: [['Tháng', 'Danh mục', 'Loại', 'Số tiền (VND)']] };
   for (const mk of months) {
     const st = monthStats(mk);
-    s3.rows.push([mk, st.inc, st.exp, st.net, st.inc ? Math.round(st.net / st.inc * 100) + '%' : '']);
+    s3.rows.push([mk, st.inc, st.exp, st.net, st.rate == null ? '' : Math.round(st.rate) + '%']);
     Object.entries(st.byCat).sort((a, b) => b[1] - a[1]).forEach(([cid, v]) => s4.rows.push([mk, cat(cid).name, cat(cid).type === 'income' ? 'Thu' : 'Chi', v]));
   }
-  const s5 = { name: 'Vay nợ', widths: [12, 20, 16, 16, 16, 12, 30], rows: [['Loại', 'Người', 'Số tiền', 'Đã trả', 'Còn lại', 'Hạn', 'Ghi chú']] };
-  for (const d of S.debts) s5.rows.push([d.kind === 'borrow' ? 'Đi vay' : 'Cho vay', d.person, d.amount, debtPaid(d), debtLeft(d), d.due ? { date: d.due } : '', d.note || '']);
-  const blob = buildXlsx([s1, s2, s3, s4, s5]);
+  const s5 = { name: 'Vay nợ', widths: [12, 20, 16, 16, 16, 12, 14, 16, 30], rows: [['Loại', 'Người', 'Số tiền', 'Đã trả', 'Còn lại', 'Hạn', 'Lãi suất', 'Lãi đã trả', 'Ghi chú']] };
+  for (const d of S.debts) s5.rows.push([d.kind === 'borrow' ? 'Đi vay' : 'Cho vay', d.person, d.amount, debtPaid(d), debtLeft(d), d.due ? { date: d.due } : '', rateText(d), intPaid(d), d.note || '']);
+  const s6 = { name: 'Đầu tư', widths: [24, 16, 12, 12, 16, 16, 16, 16, 16], rows: [['Tên', 'Loại', 'Số lượng', 'Đơn vị', 'Vốn', 'Giá hiện tại', 'Giá trị', 'Lãi/lỗ tạm tính', 'Lãi/lỗ đã chốt']] };
+  for (const h of S.holdings) { const p = holdPos(h); s6.rows.push([h.name, hk(h)[0], p.qty, h.unit, p.cost, p.price, p.value, p.gain, p.realized]); }
+  const blob = buildXlsx(S.holdings.length ? [s1, s2, s3, s4, s5, s6] : [s1, s2, s3, s4, s5]);
   shareFile(blob, `ViThongMinh-${today().replace(/-/g, '')}.xlsx`, 'Xuất Excel');
 }
 
@@ -121,7 +123,7 @@ function exportExcel() {
 function backupData() {
   const settings = Object.assign({}, S.settings); delete settings.pinHash; delete settings.pinSalt; delete settings.bioId; delete settings.bkPass;
   return { app: 'vi-thong-minh', schema: 1, version: APP_VERSION, exportedAt: new Date().toISOString(),
-    data: { wallets: S.wallets, categories: S.categories, transactions: S.transactions, goals: S.goals, recurring: S.recurring, debts: S.debts, incomes: S.incomes, settings } };
+    data: { wallets: S.wallets, categories: S.categories, transactions: S.transactions, goals: S.goals, recurring: S.recurring, debts: S.debts, incomes: S.incomes, holdings: S.holdings, settings } };
 }
 // ---------- Mã hoá AES-256-GCM, khoá dẫn xuất PBKDF2-SHA256 ----------
 const KDF_ITER = 310000;
@@ -151,16 +153,42 @@ async function importBackup(file) {
   if (!obj.data) { toast('❌ File sao lưu bị hỏng'); return; }
   applyBackup(obj);
 }
+const DATA_STORES = STORES.filter(s => s !== 'kv');
+/* Kiểm tra file trước khi đụng tới dữ liệu đang có. Trả về mô tả lỗi, hoặc '' nếu hợp lệ */
+function backupProblem(d) {
+  if (!d || typeof d !== 'object') return 'thiếu phần dữ liệu';
+  for (const s of ['wallets', 'categories', 'transactions']) if (!Array.isArray(d[s])) return `thiếu mục ${s}`;
+  for (const s of DATA_STORES) {
+    if (d[s] == null) continue; // file từ bản cũ có thể chưa có mục này
+    if (!Array.isArray(d[s]) || d[s].some(o => !o || typeof o !== 'object' || typeof o.id !== 'string' || !o.id)) return `mục ${s} bị hỏng`;
+  }
+  if (!d.wallets.length) return 'không có ví nào';
+  if (d.transactions.some(t => !['income', 'expense', 'transfer'].includes(t.type) || !Number.isFinite(t.amount) || !/^\d{4}-\d{2}-\d{2}$/.test(t.date))) return 'có giao dịch sai định dạng';
+  return '';
+}
+/* Thay dữ liệu hiện tại, đồng thời giữ lại bản hiện tại trong máy để quay lại được */
+async function swapData(data, settings) {
+  const undo = { id: 'restore_undo', at: new Date().toISOString(), data: Object.fromEntries(DATA_STORES.map(s => [s, S[s]])), settings: S.settings };
+  const map = Object.fromEntries(DATA_STORES.map(s => [s, data[s] || []])); map.kv = [settings, undo];
+  await DB.replaceAll(map); UI.lastDel = null;
+  await loadAll(); UI.undo = undo; applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; UI.txCat = ''; UI.txWallet = ''; render();
+}
+const keepSecrets = () => ({ pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass });
 async function applyBackup(obj) {
-  const n = (obj.data.transactions || []).length;
-  if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nToàn bộ dữ liệu hiện tại sẽ bị THAY THẾ.`)) return false;
-  const keep = { pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass };
-  for (const s of STORES) await DB.clear(s);
-  for (const s of ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'incomes']) await DB.bulk(s, obj.data[s] || []);
-  await DB.put('kv', Object.assign({}, DEFAULT_SETTINGS, obj.data.settings || {}, keep, { id: 'settings', onboarded: true }));
-  await loadAll(); applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; render();
+  const bad = backupProblem(obj.data);
+  if (bad) { alert(`File sao lưu không dùng được: ${bad}.\n\nDữ liệu hiện tại vẫn giữ nguyên.`); return false; }
+  const n = obj.data.transactions.length;
+  if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nDữ liệu hiện tại (${S.transactions.length} giao dịch) sẽ được thay thế. App giữ lại một bản để bạn quay lại được trong Tiện ích.`)) return false;
+  try { await swapData(obj.data, Object.assign({}, DEFAULT_SETTINGS, obj.data.settings || {}, keepSecrets(), { id: 'settings', onboarded: true })); }
+  catch (e) { alert('Khôi phục không thành công: ' + (e.message || e) + '\n\nDữ liệu hiện tại vẫn giữ nguyên.'); return false; }
   toast(`✅ Đã khôi phục ${n} giao dịch`);
   return true;
+}
+async function undoRestore() {
+  const u = UI.undo; if (!u) return;
+  if (!confirm(`Quay lại dữ liệu trước lần khôi phục lúc ${new Date(u.at).toLocaleString('vi-VN')} (${u.data.transactions.length} giao dịch)?\n\nDữ liệu hiện tại (${S.transactions.length} giao dịch) sẽ được giữ lại thay chỗ, nên bạn vẫn đổi ngược lại được.`)) return;
+  try { await swapData(u.data, Object.assign({}, u.settings, keepSecrets())); toast('↩️ Đã quay lại dữ liệu trước đó'); }
+  catch (e) { alert('Không quay lại được: ' + (e.message || e) + '\n\nDữ liệu hiện tại vẫn giữ nguyên.'); }
 }
 async function shareFile(blob, name, title) {
   const file = new File([blob], name, { type: blob.type });
