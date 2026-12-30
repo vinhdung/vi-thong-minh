@@ -109,7 +109,7 @@ async function sampleData() {
 // Cảnh báo khi một khoản chi làm ví (không phải thẻ tín dụng) bị âm – nguyên nhân hay gặp khiến Nợ phải trả tăng
 async function walletWarnOk(wid, amount, exceptTxId) {
   const w = wal(wid); if (w.type === 'credit') return true;
-  let b = walletBalance(wid); if (exceptTxId) { const t = S.transactions.find(x => x.id === exceptTxId); if (t && t.walletId === wid && t.type !== 'income') b += t.amount; }
+  let b = walletBalance(wid); if (exceptTxId) { const t = S.transactions.find(x => x.id === exceptTxId); if (t && t.walletId === wid && t.type !== 'income' && t.date <= today()) b += t.amount; }
   if (b - amount >= 0) return true;
   return confirm(`Ví "${w.name}" chỉ còn ${moneyText(b)}. Ghi khoản ${moneyText(amount)} sẽ làm ví bị ÂM ${moneyText(b - amount)} và số âm này được tính vào "Nợ phải trả".\n\nNếu ví thực tế còn đủ tiền, hãy bấm Huỷ rồi dùng "Điều chỉnh số dư" cho ví trước.\n\nVẫn ghi?`);
 }
@@ -119,7 +119,7 @@ const recUsing = wid => S.recurring.filter(r => r.walletId === wid || (r.type ==
 // ================= Xử lý sự kiện =================
 const A = {
   tab: d => setTab(d.v), go: d => go(d.v), back: () => back(), closeSheet: () => closeSheet(),
-  month: d => { const n = addMonth(UI.month, +d.v); if (n > curMonth()) return; UI.month = n; render(); },
+  month: d => { const n = addMonth(UI.month, +d.v); if (n > maxMonth()) return; UI.month = n; render(); },
   toggleHide: () => { UI.hide = !UI.hide; render(); },
   addTx: () => openTxForm(),
   netWorth: () => openNetWorth(),
@@ -178,7 +178,7 @@ const A = {
   // Ngân sách
   setMethod: async d => { S.settings.method = d.v; await saveSettings(); render(); },
   editIncome: () => openIncome(),
-  saveIncome: async () => { S.settings.expectedIncome = F().amount || 0; await saveSettings(); closeSheet(); render(); toast('✅ Đã lưu'); },
+  saveIncome: async () => { S.settings.expectedIncome = F().amount || 0; S.settings.incomeSource = S.settings.expectedIncome ? 'manual' : 'forecast'; await saveSettings(); closeSheet(); render(); toast(S.settings.expectedIncome ? '✅ Ngân sách tính theo số bạn nhập' : '✅ Ngân sách tính tự động', 3000); },
   editRatios: () => openRatios(),
   resetRatios: () => { const s = F(); s.v = Object.assign({}, DEFAULT_SETTINGS[s.m]); rerenderSheet(); },
   saveRatios: async () => { const s = F(); const t = sum(Object.values(s.v), x => +x || 0); if (t !== 100) return toast(`Tổng đang là ${t}%, cần = 100%`); S.settings[s.m] = Object.fromEntries(Object.entries(s.v).map(([k, v]) => [k, +v || 0])); await saveSettings(); closeSheet(); render(); toast('✅ Đã lưu tỷ lệ'); },

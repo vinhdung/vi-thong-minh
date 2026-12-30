@@ -21,7 +21,7 @@ const PAGES = {
   wallet(id) {
     const w = wal(id), b = walletBalance(id);
     const txs = S.transactions.filter(t => t.walletId === id || t.toWalletId === id);
-    const mk = curMonth(), mt = txs.filter(t => t.date.startsWith(mk));
+    const mk = curMonth(), mt = txs.filter(t => t.date.startsWith(mk) && t.date <= today());
     const inflow = sum(mt, t => (t.type === 'income' && t.walletId === id) || (t.type === 'transfer' && t.toWalletId === id) ? t.amount : 0);
     const outflow = sum(mt, t => (t.type === 'expense' && t.walletId === id) || (t.type === 'transfer' && t.walletId === id) ? t.amount : 0);
     let out = hdr(`${w.icon} ${esc(w.name)}`, { right: `<button class="iconbtn" data-a="editWallet" data-id="${id}">✏️</button>` });

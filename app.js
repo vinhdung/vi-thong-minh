@@ -199,7 +199,8 @@ const wal = id => S.wallets.find(w => w.id === id) || { id, name: id ? '(đã xo
 const activeWallets = () => S.wallets.filter(w => !w.archived).sort((a, b) => (a.order || 0) - (b.order || 0));
 const isReport = t => t.type !== 'transfer' && !cat(t.categoryId).nr;
 
-function walletBalance(wid, upto) {
+// Mặc định tính đến hôm nay: giao dịch ghi trước cho ngày tương lai chưa làm đổi số dư
+function walletBalance(wid, upto = today()) {
   const w = wal(wid); let b = Number(w.initial) || 0;
   for (const t of S.transactions) {
     if (upto && t.date > upto) continue;
@@ -213,7 +214,7 @@ function debtLeftAt(d, upto) { if (upto && d.date > upto) return 0; return Math.
 /* Tiền để dành = khoản chi nhóm Tiết kiệm & Đầu tư / góp mục tiêu (đã rời ví nhưng vẫn là tài sản) − phần đã rút.
    Chỉ tính tiền thật sự ra khỏi ví: khoản góp "Không ghi ví" vẫn nằm trong số dư ví nên không cộng lại. */
 const isSaving = t => t.type === 'expense' && (!!t.goalId || cat(t.categoryId).group === 'savings');
-function savedMap(upto) {
+function savedMap(upto = today()) {
   const m = {};
   for (const t of S.transactions) {
     if (upto && t.date > upto) continue;
@@ -223,27 +224,28 @@ function savedMap(upto) {
   }
   return m;
 }
-const savedTotal = upto => sum(Object.values(savedMap(upto)));
+const savedTotal = (upto = today()) => sum(Object.values(savedMap(upto)));
 function savedMeta(k) {
   const id = k.slice(2);
   if (k[0] === 'g') { const g = S.goals.find(x => x.id === id); return g ? { name: g.name, icon: g.icon, color: g.color, goal: true } : { name: 'Mục tiêu đã xoá', icon: '🏆', color: '#94a3b8' }; }
   return cat(id);
 }
+const debtNow = d => debtLeftAt(d, today());
 function assetsLiab() {
   const bs = activeWallets().filter(w => w.includeTotal !== false).map(w => walletBalance(w.id));
-  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtLeft) + savedTotal();
-  const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtLeft);
+  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtNow) + savedTotal();
+  const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtNow);
   return { assets, liab };
 }
 /* Tài sản ròng = số dư các ví tính vào tổng + tiền để dành + khoản cho vay chưa thu − khoản đi vay chưa trả */
-function netWorth(upto) {
+function netWorth(upto = today()) {
   const w = sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id, upto));
   return w + savedTotal(upto) + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
 }
 
 function txInMonth(mk) { return S.transactions.filter(t => t.date.startsWith(mk)); }
 function monthStats(mk) {
-  const txs = txInMonth(mk).filter(isReport);
+  const t0 = today(), txs = txInMonth(mk).filter(t => t.date <= t0 && isReport(t)); // chỉ tính khoản đã phát sinh
   const inc = sum(txs.filter(t => t.type === 'income'), t => t.amount);
   const exp = sum(txs.filter(t => t.type === 'expense'), t => t.amount);
   const byCat = {};
@@ -251,6 +253,20 @@ function monthStats(mk) {
   // saved: phần chi để dành; rate: tỷ lệ tiết kiệm = (thu − chi tiêu dùng) ÷ thu
   const saved = sum(txs.filter(isSaving), t => t.amount);
   return { inc, exp, net: inc - exp, saved, rate: inc ? (inc - exp + saved) / inc * 100 : null, byCat, txs };
+}
+/* Dự báo chi cả tháng này = đã chi + mức chi thường ngày × số ngày còn lại + khoản đã biết trước.
+   Mức thường ngày bỏ khoản định kỳ, tiền để dành và 3 khoản lớn nhất để tiền nhà, mua sắm lớn không bị nhân lên. */
+function forecastMonth() {
+  const mk = curMonth(), t = today(), n = +t.slice(8), left = daysInMonth(mk) - n, end = `${mk}-${pad2(daysInMonth(mk))}`;
+  const spent = monthStats(mk).txs.filter(x => x.type === 'expense'), exp = sum(spent, x => x.amount);
+  const usual = spent.filter(x => !x.recurringId && !isSaving(x)).sort((a, b) => b.amount - a.amount).slice(3);
+  const perDay = sum(usual, x => x.amount) / n;
+  let known = sum(S.transactions.filter(x => x.date > t && x.date <= end && x.type === 'expense' && isReport(x)), x => x.amount);
+  for (const r of S.recurring) {
+    if (!r.active || r.type !== 'expense') continue;
+    let d = r.nextDate, g = 0; while (d && d <= end && (!r.endDate || d <= r.endDate) && g++ < 40) { if (d > t) known += r.amount; d = nextOccur(r, d); }
+  }
+  return { exp, perDay, left, known, total: exp + perDay * left + known };
 }
 function sortTx(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0); }
 
@@ -459,7 +475,7 @@ function exportExcel() {
   for (const t of txs) s1.rows.push([{ date: t.date }, TYPE_VN[t.type], t.amount, t.type === 'transfer' ? '' : cat(t.categoryId).name, wal(t.walletId).name, t.toWalletId ? wal(t.toWalletId).name : '', t.note || '']);
   const s2 = { name: 'Ví', widths: [24, 16, 18], rows: [['Ví', 'Loại', 'Số dư hiện tại (VND)']] };
   for (const w of S.wallets) s2.rows.push([w.name + (w.archived ? ' (lưu trữ)' : ''), WTYPES[w.type]?.name || w.type, walletBalance(w.id)]);
-  const months = [...new Set(txs.map(t => mkey(t.date)))].sort();
+  const months = [...new Set(txs.filter(t => t.date <= today()).map(t => mkey(t.date)))].sort();
   const s3 = { name: 'Tổng hợp tháng', widths: [10, 18, 18, 18, 14], rows: [['Tháng', 'Thu nhập', 'Chi tiêu', 'Chênh lệch', 'Tỷ lệ tiết kiệm']] };
   const s4 = { name: 'Theo danh mục', widths: [10, 26, 8, 18], rows: [['Tháng', 'Danh mục', 'Loại', 'Số tiền (VND)']] };
   for (const mk of months) {
@@ -560,7 +576,11 @@ function go(page) { UI.stack.push(page); render(); window.scrollTo(0, 0); }
 function back() { UI.stack.pop(); render(); window.scrollTo(0, 0); }
 function setTab(t) { UI.tab = t; UI.stack = []; render(); window.scrollTo(0, 0); }
 
+// Sổ thu chi xem được 12 tháng tới (khoản ghi trước); các màn thống kê dừng ở tháng hiện tại
+const inLedger = () => UI.tab === 'tx' && !UI.stack.length;
+const maxMonth = () => inLedger() ? addMonth(curMonth(), 12) : curMonth();
 function render() {
+  if (UI.month > maxMonth()) UI.month = curMonth();
   document.body.classList.toggle('hideamt', !!UI.hide);
   const page = UI.stack[UI.stack.length - 1];
   let html;
@@ -579,7 +599,7 @@ function hdr(title, opt = {}) {
   return `<div class="hdr">${opt.back !== false && UI.stack.length ? `<button class="iconbtn back" data-a="back">‹</button>` : ''}<h1>${title}</h1>${opt.right || ''}</div>`;
 }
 function monthBar() {
-  return `<div class="monthbar"><button data-a="month" data-v="-1">‹</button><span class="m">${monthLabel(UI.month)}</span><button data-a="month" data-v="1" ${UI.month >= curMonth() ? 'style="opacity:.3"' : ''}>›</button></div>`;
+  return `<div class="monthbar"><button data-a="month" data-v="-1">‹</button><span class="m">${monthLabel(UI.month)}</span><button data-a="month" data-v="1" ${UI.month >= maxMonth() ? 'style="opacity:.3"' : ''}>›</button></div>`;
 }
 function icBox(icon, color, cls = 'ic') { return `<span class="${cls}" style="background:${color}22">${icon}</span>`; }
 function emptyBox(e, t, btn) { return `<div class="empty"><div class="e">${e}</div>${t}${btn || ''}</div>`; }
@@ -593,7 +613,7 @@ function txItem(t, showDate) {
   if (t.note) subs.push(esc(t.note));
   if (!tr) subs.push(esc(wal(t.walletId).name));
   const cls = tr ? 'trf' : t.type === 'income' ? 'inc' : 'exp';
-  return `<button class="item" data-a="editTx" data-id="${t.id}">${icBox(c.icon, c.color)}<span class="mid"><div class="t">${title}${t.recurringId ? ' <span class="small">🔁</span>' : ''}</div><div class="s">${subs.join(' · ')}</div></span>
+  return `<button class="item" data-a="editTx" data-id="${t.id}">${icBox(c.icon, c.color)}<span class="mid"><div class="t">${title}${t.recurringId ? ' <span class="small">🔁</span>' : ''}${t.date > today() ? ' <span class="badge">Sắp tới</span>' : ''}</div><div class="s">${subs.join(' · ')}</div></span>
     <span class="r ${cls}">${tr ? money(t.amount) : money(t.type === 'income' ? t.amount : -t.amount, { sign: true })}</span></button>`;
 }
 function txGrouped(txs) {
@@ -647,7 +667,7 @@ function viewHome() {
       <div class="grid2"><div><div class="muted small">Tôi đang nợ</div><b class="exp">${money(owe)}</b></div><div><div class="muted small">Người khác nợ tôi</div><b class="inc">${money(lent)}</b></div></div></button>`;
   }
   // Gần đây
-  const recent = [...S.transactions].sort(sortTx).slice(0, 6);
+  const recent = S.transactions.filter(t => t.date <= today()).sort(sortTx).slice(0, 6);
   out += `<div class="card" style="padding-bottom:6px"><h3>🧾 Giao dịch gần đây <button class="more" data-a="tab" data-v="tx">Xem sổ ›</button></h3>${recent.length ? recent.map(t => txItem(t, true).replace('class="item"', 'class="item" style="padding:9px 0"')).join('') : emptyBox('✍️', 'Chưa có giao dịch nào.<br>Nhấn nút <b>+</b> để ghi khoản đầu tiên.')}</div>`;
   return out;
 }
@@ -726,7 +746,10 @@ function viewReport() {
   out += `<div class="seg"><button class="${type === 'expense' ? 'on' : ''}" data-a="repType" data-v="expense">Chi tiêu</button><button class="${type === 'income' ? 'on' : ''}" data-a="repType" data-v="income">Thu nhập</button></div>`;
   const dim = daysInMonth(mk), daysPassed = mk === curMonth() ? new Date().getDate() : mk < curMonth() ? dim : 0;
   const prev = monthStats(addMonth(mk, -1));
-  const chg = prev.exp ? Math.round((st.exp - prev.exp) / prev.exp * 100) : null;
+  // tháng chưa kết thúc: so với cùng số ngày của tháng trước
+  const pm = addMonth(mk, -1), cut = mk === curMonth() ? Math.min(daysPassed, daysInMonth(pm)) : daysInMonth(pm), partial = mk === curMonth() && daysPassed < dim;
+  const prevExp = sum(prev.txs.filter(t => t.type === 'expense' && +t.date.slice(8) <= cut), t => t.amount);
+  const chg = prevExp ? Math.round((st.exp - prevExp) / prevExp * 100) : null;
   out += `<div class="card"><h3>📋 Tổng kết ${monthLabel(mk).toLowerCase()}</h3>
     <div class="stat"><span>Thu nhập</span><b class="inc">${money(st.inc)}</b></div>
     <div class="stat"><span>Chi tiêu</span><b class="exp">${money(st.exp)}</b></div>
@@ -734,8 +757,8 @@ function viewReport() {
     ${st.saved ? `<div class="stat"><span>Trong chi có tiền để dành</span><b>${money(st.saved)}</b></div>` : ''}
     <div class="stat"><span>Tỷ lệ tiết kiệm</span><b>${st.rate == null ? '—' : Math.round(st.rate) + '%'}</b></div>
     <div class="stat"><span>Chi trung bình/ngày</span><b>${daysPassed ? money(st.exp / daysPassed) : '—'}</b></div>
-    ${mk === curMonth() && daysPassed ? `<div class="stat"><span>Dự báo chi cả tháng</span><b>${money(st.exp / daysPassed * dim)}</b></div>` : ''}
-    <div class="stat"><span>So với tháng trước</span><b class="${chg > 0 ? 'exp' : 'inc'}">${chg == null ? '—' : (chg > 0 ? '▲ ' : '▼ ') + Math.abs(chg) + '%'}</b></div></div>`;
+    ${mk === curMonth() && daysPassed ? `<div class="stat"><span>Dự báo chi cả tháng</span><b>${money(forecastMonth().total)}</b></div>` : ''}
+    <div class="stat"><span>${partial ? `So với ${cut} ngày đầu tháng trước` : 'So với tháng trước'}</span><b class="${chg > 0 ? 'exp' : 'inc'}">${chg == null ? '—' : (chg > 0 ? '▲ ' : '▼ ') + Math.abs(chg) + '%'}</b></div></div>`;
   // Donut
   const entries = Object.entries(st.byCat).filter(([cid]) => cat(cid).type === type).sort((a, b) => b[1] - a[1]);
   const total = sum(entries, e => e[1]);
@@ -810,7 +833,7 @@ const PAGES = {
   wallet(id) {
     const w = wal(id), b = walletBalance(id);
     const txs = S.transactions.filter(t => t.walletId === id || t.toWalletId === id);
-    const mk = curMonth(), mt = txs.filter(t => t.date.startsWith(mk));
+    const mk = curMonth(), mt = txs.filter(t => t.date.startsWith(mk) && t.date <= today());
     const inflow = sum(mt, t => (t.type === 'income' && t.walletId === id) || (t.type === 'transfer' && t.toWalletId === id) ? t.amount : 0);
     const outflow = sum(mt, t => (t.type === 'expense' && t.walletId === id) || (t.type === 'transfer' && t.walletId === id) ? t.amount : 0);
     let out = hdr(`${w.icon} ${esc(w.name)}`, { right: `<button class="iconbtn" data-a="editWallet" data-id="${id}">✏️</button>` });
@@ -1123,7 +1146,7 @@ function openCatBudgets() {
 }
 function openIncome() {
   openSheet(s => shHead('Thu nhập dự kiến', 'saveIncome') + `<div class="amount-box income"><div class="lbl">Thu nhập dự kiến mỗi tháng (₫)</div><input id="amt" data-f="amount" data-money inputmode="numeric" value="${fmtInput(s.amount)}" placeholder="0"></div>
-    <p class="note">Dùng làm cơ sở phân bổ JARS và 50/30/20. Để trống (0) để dùng thu nhập thực tế ghi nhận trong tháng.</p><button class="btn" data-a="saveIncome">💾 Lưu</button>`, { amount: S.settings.expectedIncome || 0 });
+    <p class="note">Dùng làm cơ sở phân bổ JARS và 50/30/20. Nhập số thì ngân sách tính theo số này. Để 0 thì app tự tính từ thu nhập dự kiến và thu nhập thực tế.</p><button class="btn" data-a="saveIncome">💾 Lưu</button>`, { amount: S.settings.expectedIncome || 0 });
 }
 function openRatios() {
   const m = S.settings.method === 'jars' ? 'jars' : 'rule';
@@ -1223,13 +1246,13 @@ function openNetWorth() {
   openSheet(() => {
     const ws = activeWallets(), inc = ws.filter(w => w.includeTotal !== false), exc = ws.filter(w => w.includeTotal === false);
     const pos = inc.map(w => ({ w, b: walletBalance(w.id) })).filter(x => x.b > 0), neg = inc.map(w => ({ w, b: walletBalance(w.id) })).filter(x => x.b < 0);
-    const lend = S.debts.filter(d => d.kind === 'lend' && debtLeft(d) > 0), borrow = S.debts.filter(d => d.kind === 'borrow' && debtLeft(d) > 0);
-    const saved = savedTotal(), assets = sum(pos, x => x.b) + sum(lend, debtLeft) + saved, liab = -sum(neg, x => x.b) + sum(borrow, debtLeft), nw = assets - liab;
+    const lend = S.debts.filter(d => d.kind === 'lend' && debtNow(d) > 0), borrow = S.debts.filter(d => d.kind === 'borrow' && debtNow(d) > 0);
+    const saved = savedTotal(), assets = sum(pos, x => x.b) + sum(lend, debtNow) + saved, liab = -sum(neg, x => x.b) + sum(borrow, debtNow), nw = assets - liab;
     const prevEnd = addDays(curMonth() + '-01', -1), delta = nw - netWorth(prevEnd);
     // nhóm tài sản theo loại ví
     const groups = {}; pos.forEach(x => (groups[x.w.type] = groups[x.w.type] || []).push(x));
     const gl = Object.entries(groups).map(([t, arr]) => ({ t, arr, v: sum(arr, x => x.b), color: arr[0].w.color })).sort((a, b) => b.v - a.v);
-    if (lend.length) gl.push({ t: 'lend', v: sum(lend, debtLeft), color: '#0ea5e9' });
+    if (lend.length) gl.push({ t: 'lend', v: sum(lend, debtNow), color: '#0ea5e9' });
     if (saved > 0) gl.push({ t: 'saved', v: saved });
     const segColors = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#0ea5e9'];
     gl.forEach((g, i) => g.c = segColors[i % segColors.length]);
@@ -1244,11 +1267,11 @@ function openNetWorth() {
     if (!pos.length && !lend.length && !saved) h += `<div class="list"><div class="item"><span class="mid muted">Chưa có tài sản dương</span></div></div>`;
     for (const g of gl.filter(g => g.arr)) h += `<div class="day-h"><span>${gName(g.t)}</span><span>${money(g.v)}</span></div><div class="list">${g.arr.sort((a, b) => b.b - a.b).map(x => row(x.w.icon, x.w.color, x.w.name, `${(x.b / assets * 100).toFixed(1)}% tổng tài sản`, x.b, '', `data-a="nwWallet" data-v="${x.w.id}"`)).join('')}</div>`;
     if (saved) h += `<div class="day-h"><span>🐷 Tiền để dành</span><span>${money(saved)}</span></div><div class="list">${savedList().map(x => row(x.icon, x.color, x.name, x.goal ? 'Góp mục tiêu' : 'Đã ghi chi vào danh mục này', x.v, '', 'data-a="openSaved"')).join('')}</div>`;
-    if (lend.length) h += `<div class="day-h"><span>🤝 Cho vay chưa thu</span><span>${money(sum(lend, debtLeft))}</span></div><div class="list">${lend.map(d => row('📤', '#10b981', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải thu', debtLeft(d), 'inc', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
+    if (lend.length) h += `<div class="day-h"><span>🤝 Cho vay chưa thu</span><span>${money(sum(lend, debtNow))}</span></div><div class="list">${lend.map(d => row('📤', '#10b981', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải thu', debtNow(d), 'inc', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
     h += `<div class="sec-t">➖ Nợ phải trả · ${money(-liab)}</div>`;
     if (!neg.length && !borrow.length) h += `<div class="list"><div class="item"><span class="mid">🎉 Không có khoản nợ nào</span></div></div>`;
     if (neg.length) h += `<div class="list">${neg.map(x => row(x.w.icon, x.w.color, x.w.name, x.w.type === 'credit' ? 'Dư nợ thẻ' + (x.w.limit ? ` · hạn mức ${short(x.w.limit)}` : '') : '⚠️ Ví bị âm – chạm để kiểm tra', x.b, 'exp', `data-a="nwWallet" data-v="${x.w.id}"`)).join('')}</div>`;
-    if (borrow.length) h += `<div class="day-h"><span>📥 Khoản đi vay chưa trả</span><span>${money(-sum(borrow, debtLeft))}</span></div><div class="list">${borrow.map(d => row('📥', '#ef4444', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải trả', -debtLeft(d), 'exp', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
+    if (borrow.length) h += `<div class="day-h"><span>📥 Khoản đi vay chưa trả</span><span>${money(-sum(borrow, debtNow))}</span></div><div class="list">${borrow.map(d => row('📥', '#ef4444', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải trả', -debtNow(d), 'exp', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
     const negW = neg.filter(x => x.w.type !== 'credit');
     if (negW.length) h += `<div class="banner warn" style="margin-top:12px"><span class="e">🔎</span><div><b>Chênh lệch giữa Tổng tài sản và Tài sản ròng đến từ ví bị âm:</b> ${negW.map(x => esc(x.w.name) + ' ' + moneyText(x.b)).join(', ')}.<div class="small">Ví tiền mặt/ngân hàng/ví điện tử không thể âm thật. Thường do chưa nhập đúng số dư ban đầu, hoặc đã ghi khoản chi/cho vay từ ví không đủ tiền. Vào ví → <b>Điều chỉnh số dư</b> cho khớp thực tế.</div></div></div>`;
     h += `<div class="card" style="margin-top:14px"><div class="stat"><span>Tổng tài sản</span><b>${money(assets)}</b></div><div class="stat"><span>− Tổng nợ phải trả</span><b class="exp">${money(liab)}</b></div>
@@ -1392,7 +1415,7 @@ async function sampleData() {
 // Cảnh báo khi một khoản chi làm ví (không phải thẻ tín dụng) bị âm – nguyên nhân hay gặp khiến Nợ phải trả tăng
 async function walletWarnOk(wid, amount, exceptTxId) {
   const w = wal(wid); if (w.type === 'credit') return true;
-  let b = walletBalance(wid); if (exceptTxId) { const t = S.transactions.find(x => x.id === exceptTxId); if (t && t.walletId === wid && t.type !== 'income') b += t.amount; }
+  let b = walletBalance(wid); if (exceptTxId) { const t = S.transactions.find(x => x.id === exceptTxId); if (t && t.walletId === wid && t.type !== 'income' && t.date <= today()) b += t.amount; }
   if (b - amount >= 0) return true;
   return confirm(`Ví "${w.name}" chỉ còn ${moneyText(b)}. Ghi khoản ${moneyText(amount)} sẽ làm ví bị ÂM ${moneyText(b - amount)} và số âm này được tính vào "Nợ phải trả".\n\nNếu ví thực tế còn đủ tiền, hãy bấm Huỷ rồi dùng "Điều chỉnh số dư" cho ví trước.\n\nVẫn ghi?`);
 }
@@ -1402,7 +1425,7 @@ const recUsing = wid => S.recurring.filter(r => r.walletId === wid || (r.type ==
 // ================= Xử lý sự kiện =================
 const A = {
   tab: d => setTab(d.v), go: d => go(d.v), back: () => back(), closeSheet: () => closeSheet(),
-  month: d => { const n = addMonth(UI.month, +d.v); if (n > curMonth()) return; UI.month = n; render(); },
+  month: d => { const n = addMonth(UI.month, +d.v); if (n > maxMonth()) return; UI.month = n; render(); },
   toggleHide: () => { UI.hide = !UI.hide; render(); },
   addTx: () => openTxForm(),
   netWorth: () => openNetWorth(),
@@ -1461,7 +1484,7 @@ const A = {
   // Ngân sách
   setMethod: async d => { S.settings.method = d.v; await saveSettings(); render(); },
   editIncome: () => openIncome(),
-  saveIncome: async () => { S.settings.expectedIncome = F().amount || 0; await saveSettings(); closeSheet(); render(); toast('✅ Đã lưu'); },
+  saveIncome: async () => { S.settings.expectedIncome = F().amount || 0; S.settings.incomeSource = S.settings.expectedIncome ? 'manual' : 'forecast'; await saveSettings(); closeSheet(); render(); toast(S.settings.expectedIncome ? '✅ Ngân sách tính theo số bạn nhập' : '✅ Ngân sách tính tự động', 3000); },
   editRatios: () => openRatios(),
   resetRatios: () => { const s = F(); s.v = Object.assign({}, DEFAULT_SETTINGS[s.m]); rerenderSheet(); },
   saveRatios: async () => { const s = F(); const t = sum(Object.values(s.v), x => +x || 0); if (t !== 100) return toast(`Tổng đang là ${t}%, cần = 100%`); S.settings[s.m] = Object.fromEntries(Object.entries(s.v).map(([k, v]) => [k, +v || 0])); await saveSettings(); closeSheet(); render(); toast('✅ Đã lưu tỷ lệ'); },
@@ -1925,7 +1948,7 @@ const EXPLAIN = {
     const max = days.reduce((a, b) => b.v > a.v ? b : a, { v: 0 }), noSpend = days.filter(x => !x.v).length;
     const big = st.txs.filter(t => t.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 3), bigSum = sum(big, t => t.amount);
     let h = shHead('Chi trung bình/ngày', null, '', 'Đóng');
-    h += formula([['Chi tiêu từ 01 đến hôm nay', money(st.exp), 'exp'], ['÷ Số ngày đã qua', n + ' ngày'], ['= Trung bình/ngày', money(st.exp / n)], ['Dự báo chi cả tháng (× ' + dim + ' ngày)', money(st.exp / n * dim)], ['Bỏ 3 khoản lớn nhất, TB/ngày còn', money((st.exp - bigSum) / n)]]);
+    h += formula([['Chi tiêu từ 01 đến hôm nay', money(st.exp), 'exp'], ['÷ Số ngày đã qua', n + ' ngày'], ['= Trung bình/ngày', money(st.exp / n)], ...(fc => [['Mức chi thường ngày (bỏ khoản lớn, định kỳ, để dành)', money(fc.perDay)], [`Dự báo cả tháng = đã chi + thường ngày × ${fc.left} ngày${fc.known ? ' + ' + short(fc.known) + ' đã biết trước' : ''}`, money(fc.total)]])(forecastMonth()), ['Bỏ 3 khoản lớn nhất, TB/ngày còn', money((st.exp - bigSum) / n)]]);
     h += `<div class="card"><h3>📅 Chi từng ngày trong tháng</h3>${barChart(days.map((x, i) => ({ label: (i + 1) % 5 === 0 || i === 0 ? String(i + 1) : '', b: x.v, hl: x.d === max.d })), { single: true, h: 140 })}
       <div class="stat"><span>Ngày chi nhiều nhất</span><b>${max.d ? dshort(max.d) + ' · ' + moneyText(max.v) : '—'}</b></div><div class="stat"><span>Số ngày không chi</span><b>${noSpend}/${n}</b></div></div>`;
     if (big.length) h += `<div class="sec-t">3 khoản lớn kéo trung bình lên</div>${txMini(big)}`;
@@ -1982,7 +2005,7 @@ const EXPLAIN = {
   }
 };
 function explainFlow(type) {
-  const mk = curMonth(), st = monthStats(mk), all = txInMonth(mk).filter(t => t.type === type);
+  const mk = curMonth(), st = monthStats(mk), all = txInMonth(mk).filter(t => t.type === type && t.date <= today());
   const rep = all.filter(isReport), total = sum(rep, t => t.amount), ex = all.filter(t => !isReport(t));
   const prev = monthStats(addMonth(mk, -1)), pv = type === 'income' ? prev.inc : prev.exp;
   const isI = type === 'income';
@@ -2072,6 +2095,7 @@ function anMeta(dim, k) {
 }
 function anTx(f, t) {
   const consume = UI.an.consume, out = [];
+  if (t > today()) t = today(); // khoản ghi trước chưa tính là đã chi
   for (const x of S.transactions) {
     if (x.type !== 'expense' || x.date < f || x.date > t || !isReport(x)) continue;
     if (consume && cat(x.categoryId).group === 'savings') continue;

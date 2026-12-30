@@ -67,6 +67,7 @@ function anMeta(dim, k) {
 }
 function anTx(f, t) {
   const consume = UI.an.consume, out = [];
+  if (t > today()) t = today(); // khoản ghi trước chưa tính là đã chi
   for (const x of S.transactions) {
     if (x.type !== 'expense' || x.date < f || x.date > t || !isReport(x)) continue;
     if (consume && cat(x.categoryId).group === 'savings') continue;

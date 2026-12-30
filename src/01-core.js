@@ -199,7 +199,8 @@ const wal = id => S.wallets.find(w => w.id === id) || { id, name: id ? '(đã xo
 const activeWallets = () => S.wallets.filter(w => !w.archived).sort((a, b) => (a.order || 0) - (b.order || 0));
 const isReport = t => t.type !== 'transfer' && !cat(t.categoryId).nr;
 
-function walletBalance(wid, upto) {
+// Mặc định tính đến hôm nay: giao dịch ghi trước cho ngày tương lai chưa làm đổi số dư
+function walletBalance(wid, upto = today()) {
   const w = wal(wid); let b = Number(w.initial) || 0;
   for (const t of S.transactions) {
     if (upto && t.date > upto) continue;
@@ -213,7 +214,7 @@ function debtLeftAt(d, upto) { if (upto && d.date > upto) return 0; return Math.
 /* Tiền để dành = khoản chi nhóm Tiết kiệm & Đầu tư / góp mục tiêu (đã rời ví nhưng vẫn là tài sản) − phần đã rút.
    Chỉ tính tiền thật sự ra khỏi ví: khoản góp "Không ghi ví" vẫn nằm trong số dư ví nên không cộng lại. */
 const isSaving = t => t.type === 'expense' && (!!t.goalId || cat(t.categoryId).group === 'savings');
-function savedMap(upto) {
+function savedMap(upto = today()) {
   const m = {};
   for (const t of S.transactions) {
     if (upto && t.date > upto) continue;
@@ -223,27 +224,28 @@ function savedMap(upto) {
   }
   return m;
 }
-const savedTotal = upto => sum(Object.values(savedMap(upto)));
+const savedTotal = (upto = today()) => sum(Object.values(savedMap(upto)));
 function savedMeta(k) {
   const id = k.slice(2);
   if (k[0] === 'g') { const g = S.goals.find(x => x.id === id); return g ? { name: g.name, icon: g.icon, color: g.color, goal: true } : { name: 'Mục tiêu đã xoá', icon: '🏆', color: '#94a3b8' }; }
   return cat(id);
 }
+const debtNow = d => debtLeftAt(d, today());
 function assetsLiab() {
   const bs = activeWallets().filter(w => w.includeTotal !== false).map(w => walletBalance(w.id));
-  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtLeft) + savedTotal();
-  const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtLeft);
+  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtNow) + savedTotal();
+  const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtNow);
   return { assets, liab };
 }
 /* Tài sản ròng = số dư các ví tính vào tổng + tiền để dành + khoản cho vay chưa thu − khoản đi vay chưa trả */
-function netWorth(upto) {
+function netWorth(upto = today()) {
   const w = sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id, upto));
   return w + savedTotal(upto) + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
 }
 
 function txInMonth(mk) { return S.transactions.filter(t => t.date.startsWith(mk)); }
 function monthStats(mk) {
-  const txs = txInMonth(mk).filter(isReport);
+  const t0 = today(), txs = txInMonth(mk).filter(t => t.date <= t0 && isReport(t)); // chỉ tính khoản đã phát sinh
   const inc = sum(txs.filter(t => t.type === 'income'), t => t.amount);
   const exp = sum(txs.filter(t => t.type === 'expense'), t => t.amount);
   const byCat = {};
@@ -251,6 +253,20 @@ function monthStats(mk) {
   // saved: phần chi để dành; rate: tỷ lệ tiết kiệm = (thu − chi tiêu dùng) ÷ thu
   const saved = sum(txs.filter(isSaving), t => t.amount);
   return { inc, exp, net: inc - exp, saved, rate: inc ? (inc - exp + saved) / inc * 100 : null, byCat, txs };
+}
+/* Dự báo chi cả tháng này = đã chi + mức chi thường ngày × số ngày còn lại + khoản đã biết trước.
+   Mức thường ngày bỏ khoản định kỳ, tiền để dành và 3 khoản lớn nhất để tiền nhà, mua sắm lớn không bị nhân lên. */
+function forecastMonth() {
+  const mk = curMonth(), t = today(), n = +t.slice(8), left = daysInMonth(mk) - n, end = `${mk}-${pad2(daysInMonth(mk))}`;
+  const spent = monthStats(mk).txs.filter(x => x.type === 'expense'), exp = sum(spent, x => x.amount);
+  const usual = spent.filter(x => !x.recurringId && !isSaving(x)).sort((a, b) => b.amount - a.amount).slice(3);
+  const perDay = sum(usual, x => x.amount) / n;
+  let known = sum(S.transactions.filter(x => x.date > t && x.date <= end && x.type === 'expense' && isReport(x)), x => x.amount);
+  for (const r of S.recurring) {
+    if (!r.active || r.type !== 'expense') continue;
+    let d = r.nextDate, g = 0; while (d && d <= end && (!r.endDate || d <= r.endDate) && g++ < 40) { if (d > t) known += r.amount; d = nextOccur(r, d); }
+  }
+  return { exp, perDay, left, known, total: exp + perDay * left + known };
 }
 function sortTx(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0); }
 

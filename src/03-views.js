@@ -6,7 +6,11 @@ function go(page) { UI.stack.push(page); render(); window.scrollTo(0, 0); }
 function back() { UI.stack.pop(); render(); window.scrollTo(0, 0); }
 function setTab(t) { UI.tab = t; UI.stack = []; render(); window.scrollTo(0, 0); }
 
+// Sổ thu chi xem được 12 tháng tới (khoản ghi trước); các màn thống kê dừng ở tháng hiện tại
+const inLedger = () => UI.tab === 'tx' && !UI.stack.length;
+const maxMonth = () => inLedger() ? addMonth(curMonth(), 12) : curMonth();
 function render() {
+  if (UI.month > maxMonth()) UI.month = curMonth();
   document.body.classList.toggle('hideamt', !!UI.hide);
   const page = UI.stack[UI.stack.length - 1];
   let html;
@@ -25,7 +29,7 @@ function hdr(title, opt = {}) {
   return `<div class="hdr">${opt.back !== false && UI.stack.length ? `<button class="iconbtn back" data-a="back">‹</button>` : ''}<h1>${title}</h1>${opt.right || ''}</div>`;
 }
 function monthBar() {
-  return `<div class="monthbar"><button data-a="month" data-v="-1">‹</button><span class="m">${monthLabel(UI.month)}</span><button data-a="month" data-v="1" ${UI.month >= curMonth() ? 'style="opacity:.3"' : ''}>›</button></div>`;
+  return `<div class="monthbar"><button data-a="month" data-v="-1">‹</button><span class="m">${monthLabel(UI.month)}</span><button data-a="month" data-v="1" ${UI.month >= maxMonth() ? 'style="opacity:.3"' : ''}>›</button></div>`;
 }
 function icBox(icon, color, cls = 'ic') { return `<span class="${cls}" style="background:${color}22">${icon}</span>`; }
 function emptyBox(e, t, btn) { return `<div class="empty"><div class="e">${e}</div>${t}${btn || ''}</div>`; }
@@ -39,7 +43,7 @@ function txItem(t, showDate) {
   if (t.note) subs.push(esc(t.note));
   if (!tr) subs.push(esc(wal(t.walletId).name));
   const cls = tr ? 'trf' : t.type === 'income' ? 'inc' : 'exp';
-  return `<button class="item" data-a="editTx" data-id="${t.id}">${icBox(c.icon, c.color)}<span class="mid"><div class="t">${title}${t.recurringId ? ' <span class="small">🔁</span>' : ''}</div><div class="s">${subs.join(' · ')}</div></span>
+  return `<button class="item" data-a="editTx" data-id="${t.id}">${icBox(c.icon, c.color)}<span class="mid"><div class="t">${title}${t.recurringId ? ' <span class="small">🔁</span>' : ''}${t.date > today() ? ' <span class="badge">Sắp tới</span>' : ''}</div><div class="s">${subs.join(' · ')}</div></span>
     <span class="r ${cls}">${tr ? money(t.amount) : money(t.type === 'income' ? t.amount : -t.amount, { sign: true })}</span></button>`;
 }
 function txGrouped(txs) {
@@ -93,7 +97,7 @@ function viewHome() {
       <div class="grid2"><div><div class="muted small">Tôi đang nợ</div><b class="exp">${money(owe)}</b></div><div><div class="muted small">Người khác nợ tôi</div><b class="inc">${money(lent)}</b></div></div></button>`;
   }
   // Gần đây
-  const recent = [...S.transactions].sort(sortTx).slice(0, 6);
+  const recent = S.transactions.filter(t => t.date <= today()).sort(sortTx).slice(0, 6);
   out += `<div class="card" style="padding-bottom:6px"><h3>🧾 Giao dịch gần đây <button class="more" data-a="tab" data-v="tx">Xem sổ ›</button></h3>${recent.length ? recent.map(t => txItem(t, true).replace('class="item"', 'class="item" style="padding:9px 0"')).join('') : emptyBox('✍️', 'Chưa có giao dịch nào.<br>Nhấn nút <b>+</b> để ghi khoản đầu tiên.')}</div>`;
   return out;
 }
@@ -172,7 +176,10 @@ function viewReport() {
   out += `<div class="seg"><button class="${type === 'expense' ? 'on' : ''}" data-a="repType" data-v="expense">Chi tiêu</button><button class="${type === 'income' ? 'on' : ''}" data-a="repType" data-v="income">Thu nhập</button></div>`;
   const dim = daysInMonth(mk), daysPassed = mk === curMonth() ? new Date().getDate() : mk < curMonth() ? dim : 0;
   const prev = monthStats(addMonth(mk, -1));
-  const chg = prev.exp ? Math.round((st.exp - prev.exp) / prev.exp * 100) : null;
+  // tháng chưa kết thúc: so với cùng số ngày của tháng trước
+  const pm = addMonth(mk, -1), cut = mk === curMonth() ? Math.min(daysPassed, daysInMonth(pm)) : daysInMonth(pm), partial = mk === curMonth() && daysPassed < dim;
+  const prevExp = sum(prev.txs.filter(t => t.type === 'expense' && +t.date.slice(8) <= cut), t => t.amount);
+  const chg = prevExp ? Math.round((st.exp - prevExp) / prevExp * 100) : null;
   out += `<div class="card"><h3>📋 Tổng kết ${monthLabel(mk).toLowerCase()}</h3>
     <div class="stat"><span>Thu nhập</span><b class="inc">${money(st.inc)}</b></div>
     <div class="stat"><span>Chi tiêu</span><b class="exp">${money(st.exp)}</b></div>
@@ -180,8 +187,8 @@ function viewReport() {
     ${st.saved ? `<div class="stat"><span>Trong chi có tiền để dành</span><b>${money(st.saved)}</b></div>` : ''}
     <div class="stat"><span>Tỷ lệ tiết kiệm</span><b>${st.rate == null ? '—' : Math.round(st.rate) + '%'}</b></div>
     <div class="stat"><span>Chi trung bình/ngày</span><b>${daysPassed ? money(st.exp / daysPassed) : '—'}</b></div>
-    ${mk === curMonth() && daysPassed ? `<div class="stat"><span>Dự báo chi cả tháng</span><b>${money(st.exp / daysPassed * dim)}</b></div>` : ''}
-    <div class="stat"><span>So với tháng trước</span><b class="${chg > 0 ? 'exp' : 'inc'}">${chg == null ? '—' : (chg > 0 ? '▲ ' : '▼ ') + Math.abs(chg) + '%'}</b></div></div>`;
+    ${mk === curMonth() && daysPassed ? `<div class="stat"><span>Dự báo chi cả tháng</span><b>${money(forecastMonth().total)}</b></div>` : ''}
+    <div class="stat"><span>${partial ? `So với ${cut} ngày đầu tháng trước` : 'So với tháng trước'}</span><b class="${chg > 0 ? 'exp' : 'inc'}">${chg == null ? '—' : (chg > 0 ? '▲ ' : '▼ ') + Math.abs(chg) + '%'}</b></div></div>`;
   // Donut
   const entries = Object.entries(st.byCat).filter(([cid]) => cat(cid).type === type).sort((a, b) => b[1] - a[1]);
   const total = sum(entries, e => e[1]);
