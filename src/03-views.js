@@ -22,16 +22,16 @@ function render() {
   renderTabbar();
 }
 function renderTabbar() {
-  const b = (t, i, l) => `<button class="${UI.tab === t ? 'on' : ''}" data-a="tab" data-v="${t}"><span class="i">${i}</span>${l}</button>`;
-  $('#tabbar').innerHTML = b('home', '🏠', 'Tổng quan') + b('tx', '📒', 'Sổ thu chi') + `<button class="fab" data-a="addTx" aria-label="Thêm giao dịch">+</button>` + b('report', '📊', 'Báo cáo') + b('more', '☰', 'Tiện ích');
+  const b = (t, i, l) => `<button class="${UI.tab === t ? 'on' : ''}" data-a="tab" data-v="${t}"><span class="i">${ico(i)}</span>${l}</button>`;
+  $('#tabbar').innerHTML = b('home', '🏠', 'Tổng quan') + b('tx', '📒', 'Sổ thu chi') + `<button class="fab" data-a="addTx" aria-label="Thêm giao dịch">${ico('＋')}</button>` + b('report', '📊', 'Báo cáo') + b('more', '☰', 'Tiện ích');
 }
 function hdr(title, opt = {}) {
-  return `<div class="hdr">${opt.back !== false && UI.stack.length ? `<button class="iconbtn back" data-a="back">‹</button>` : ''}<h1>${title}</h1>${opt.right || ''}</div>`;
+  return `<div class="hdr">${opt.back !== false && UI.stack.length ? `<button class="iconbtn back" data-a="back" aria-label="Quay lại">${ico('‹')}</button>` : ''}<h1>${title}</h1>${opt.right || ''}</div>`;
 }
 function monthBar() {
-  return `<div class="monthbar"><button data-a="month" data-v="-1">‹</button><span class="m">${monthLabel(UI.month)}</span><button data-a="month" data-v="1" ${UI.month >= maxMonth() ? 'style="opacity:.3"' : ''}>›</button></div>`;
+  return `<div class="monthbar"><button data-a="month" data-v="-1" aria-label="Tháng trước">‹</button><span class="m">${monthLabel(UI.month)}</span><button data-a="month" data-v="1" aria-label="Tháng sau" ${UI.month >= maxMonth() ? 'style="opacity:.3"' : ''}>›</button></div>`;
 }
-function icBox(icon, color, cls = 'ic') { return `<span class="${cls}" style="background:${color}22">${icon}</span>`; }
+function icBox(icon, color, cls = 'ic') { return `<span class="${cls}" style="background:${color}22;color:${color}">${icon}</span>`; }
 function emptyBox(e, t, btn) { return `<div class="empty"><div class="e">${e}</div>${t}${btn || ''}</div>`; }
 
 function txItem(t, showDate) {
@@ -58,7 +58,7 @@ function txGrouped(txs) {
 function viewHome() {
   const mk = curMonth(), st = monthStats(mk), h = new Date().getHours();
   const greet = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
-  let out = hdr(`${greet} 👋`, { right: `<button class="iconbtn" data-a="toggleHide">${UI.hide ? '🙈' : '👁️'}</button><button class="iconbtn" data-a="go" data-v="settings">⚙️</button>` });
+  let out = hdr(`${greet} 👋`, { right: `<button class="iconbtn" data-a="toggleHide" aria-label="${UI.hide ? 'Hiện số tiền' : 'Ẩn số tiền'}">${ico(UI.hide ? '🙈' : '👁️')}</button><button class="iconbtn" data-a="go" data-v="settings" aria-label="Cài đặt">${ico('⚙️')}</button>` });
   const prevExp = monthStats(addMonth(mk, -1)).exp;
   const day = new Date().getDate();
   const al = assetsLiab(); const nwDelta = netWorth() - netWorth(addDays(mk + '-01', -1));
@@ -74,7 +74,7 @@ function viewHome() {
   const K = {}; // từng thẻ, xếp theo tuỳ chỉnh của người dùng
   K.quick = `<div class="grid4" style="margin-bottom:14px">
     ${[['budget', '🎯', 'Ngân sách', '#4f46e5'], ['goals', '🏆', 'Mục tiêu', '#f59e0b'], ['recurring', '🔁', 'Định kỳ', '#10b981'], ['debts', '🤝', 'Vay nợ', '#ec4899']]
-      .map(([p, i, l, c]) => `<button class="tile" data-a="go" data-v="${p}">${icBox(i, c)}${l}</button>`).join('')}</div>`;
+      .map(([p, i, l, c]) => `<button class="tile" data-a="go" data-v="${p}">${icBox(ico(i), c)}${l}</button>`).join('')}</div>`;
   K.income = incomeHomeCard();
   K.budget = budgetCard(mk, 4);
   // 7 ngày
@@ -102,7 +102,7 @@ function viewHome() {
   K.recent = `<div class="card" style="padding-bottom:6px"><h3>🧾 Giao dịch gần đây <button class="more" data-a="tab" data-v="tx">Xem sổ ›</button></h3>${recent.length ? recent.map(t => txItem(t, true).replace('class="item"', 'class="item" style="padding:9px 0"')).join('') : emptyBox('✍️', 'Chưa có giao dịch nào.<br>Nhấn nút <b>+</b> để ghi khoản đầu tiên.')}</div>`;
   const lay = homeLayout();
   out += lay.filter(c => c.on).map(c => K[c.id] || '').join('');
-  out += `<button class="btn sec sm" data-a="homeEdit">⚙️ Tuỳ chỉnh trang chủ</button>`;
+  out += `<button class="btn sec sm" data-a="homeEdit">${ico('⚙️')} Tuỳ chỉnh trang chủ</button>`;
   return out;
 }
 function homeBanners() {
@@ -176,7 +176,7 @@ function viewTx() {
   if (q) { const hit = txs.filter(txMatcher(q, true)); txs = hit.length ? hit : txs.filter(txMatcher(q)); }
   const inc = sum(txs.filter(t => t.type === 'income' && isReport(t)), t => t.amount), exp = sum(txs.filter(t => t.type === 'expense' && isReport(t)), t => t.amount);
   const chip = (v, l) => `<button class="chip ${UI.txFilter === v ? 'on' : ''}" data-a="txFilter" data-v="${v}">${l}</button>`;
-  let out = hdr('Sổ thu chi', { right: `<button class="iconbtn" data-a="exportExcel" title="Xuất Excel">📤</button>` });
+  let out = hdr('Sổ thu chi', { right: `<button class="iconbtn" data-a="exportExcel" aria-label="Xuất Excel">${ico('📤')}</button>` });
   if (!everywhere) out += monthBar();
   out += `<input class="search" type="search" placeholder="🔍 Tìm theo ghi chú, danh mục, số tiền" value="${esc(UI.txSearch)}" data-input="txSearch">`;
   if (q) out += `<div class="seg"><button class="${everywhere ? 'on' : ''}" data-a="txScope" data-v="all">Mọi tháng</button><button class="${everywhere ? '' : 'on'}" data-a="txScope" data-v="month">Chỉ ${monthLabel(UI.month).toLowerCase()}</button></div>`;
@@ -251,15 +251,15 @@ function viewMore() {
   let out = hdr('Tiện ích');
   const tiles = [['wallets', '👛', 'Ví & tài khoản', '#4f46e5'], ['budget', '🎯', 'Ngân sách', '#8b5cf6'], ['goals', '🏆', 'Mục tiêu', '#f59e0b'], ['recurring', '🔁', 'Định kỳ', '#10b981'],
     ['debts', '🤝', 'Vay nợ', '#ec4899'], ['incomes', '📥', 'Expected Income', '#059669'], ['categories', '🏷️', 'Danh mục', '#06b6d4'], ['settings', '⚙️', 'Cài đặt', '#64748b'], ['guide', '📖', 'Hướng dẫn', '#ef4444']];
-  out += `<div class="grid4" style="margin-bottom:14px">${tiles.map(([p, i, l, c]) => `<button class="tile" data-a="go" data-v="${p}">${icBox(i, c)}${l}</button>`).join('')}</div>`;
+  out += `<div class="grid4" style="margin-bottom:14px">${tiles.map(([p, i, l, c]) => `<button class="tile" data-a="go" data-v="${p}">${icBox(ico(i), c)}${l}</button>`).join('')}</div>`;
   out += `<div class="sec-t">Dữ liệu</div><div class="list">
-    <button class="item chev" data-a="backup">${icBox('💾', '#10b981')}<span class="mid"><div class="t">Sao lưu mã hoá (iCloud Drive)</div><div class="s">${S.settings.lastBackup ? 'Lần cuối: ' + new Date(S.settings.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào'}</div></span></button>
-    <button class="item chev" data-a="restore">${icBox('📥', '#3b82f6')}<span class="mid"><div class="t">Khôi phục từ file sao lưu</div><div class="s">Chọn file .json đã lưu</div></span></button>
-    ${UI.undo ? `<button class="item chev" data-a="undoRestore">${icBox('↩️', '#f59e0b')}<span class="mid"><div class="t">Quay lại trước khi khôi phục</div><div class="s">${UI.undo.data.transactions.length} giao dịch · ${new Date(UI.undo.at).toLocaleString('vi-VN')}</div></span></button>` : ''}
-    <button class="item chev" data-a="exportExcel">${icBox('📊', '#16a34a')}<span class="mid"><div class="t">Xuất báo cáo Excel</div><div class="s">⚠️ File Excel không mã hoá – chỉ xuất khi cần, xoá sau khi dùng</div></span></button></div>`;
+    <button class="item chev" data-a="backup">${icBox(ico('💾'), '#10b981')}<span class="mid"><div class="t">Sao lưu mã hoá (iCloud Drive)</div><div class="s">${S.settings.lastBackup ? 'Lần cuối: ' + new Date(S.settings.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào'}</div></span></button>
+    <button class="item chev" data-a="restore">${icBox(ico('📥'), '#3b82f6')}<span class="mid"><div class="t">Khôi phục từ file sao lưu</div><div class="s">Chọn file .json đã lưu</div></span></button>
+    ${UI.undo ? `<button class="item chev" data-a="undoRestore">${icBox(ico('↩️'), '#f59e0b')}<span class="mid"><div class="t">Quay lại trước khi khôi phục</div><div class="s">${UI.undo.data.transactions.length} giao dịch · ${new Date(UI.undo.at).toLocaleString('vi-VN')}</div></span></button>` : ''}
+    <button class="item chev" data-a="exportExcel">${icBox(ico('📊'), '#16a34a')}<span class="mid"><div class="t">Xuất báo cáo Excel</div><div class="s">⚠️ File Excel không mã hoá – chỉ xuất khi cần, xoá sau khi dùng</div></span></button></div>`;
   out += `<div class="sec-t">Sắp ra mắt</div><div class="list">
-    <div class="item">${icBox('📈', '#94a3b8')}<span class="mid"><div class="t">Danh mục đầu tư</div><div class="s">Cổ phiếu, vàng, chứng chỉ quỹ</div></span><span class="badge">Sau MVP</span></div>
-    <div class="item">${icBox('🏦', '#94a3b8')}<span class="mid"><div class="t">Nhập sao kê ngân hàng</div><div class="s">Nhập file CSV/Excel từ ngân hàng</div></span><span class="badge">Sau MVP</span></div></div>`;
+    <div class="item">${icBox(ico('📈'), '#94a3b8')}<span class="mid"><div class="t">Danh mục đầu tư</div><div class="s">Cổ phiếu, vàng, chứng chỉ quỹ</div></span><span class="badge">Sau MVP</span></div>
+    <div class="item">${icBox(ico('🏦'), '#94a3b8')}<span class="mid"><div class="t">Nhập sao kê ngân hàng</div><div class="s">Nhập file CSV/Excel từ ngân hàng</div></span><span class="badge">Sau MVP</span></div></div>`;
   out += `<p class="note" style="text-align:center">Ví Thông Minh v${APP_VERSION} · Dữ liệu chỉ lưu trên thiết bị này, không gửi đi đâu.</p>`;
   return out;
 }

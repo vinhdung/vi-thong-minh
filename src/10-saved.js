@@ -12,7 +12,7 @@ function openSaved(src) {
       <div class="amount-box income"><div class="lbl">Số tiền rút (₫)</div><input id="amt" data-f="amount" data-money inputmode="numeric" placeholder="0" value="${fmtInput(s.amount)}"></div>
       <div class="sec-t">Tiền về ví</div>${walletPick('walletId', s.walletId, { none: true })}
       <div class="field">${frow('Ngày', `<input type="date" data-f="date" value="${s.date}">`)}</div>
-      <button class="btn" data-a="savedOut" ${cur ? '' : 'disabled'}>↩️ Rút tiền để dành</button>
+      <button class="btn" data-a="savedOut" ${cur ? '' : 'disabled'}>${ico('↩️')} Rút tiền để dành</button>
       <p class="note">Rút về ví không tính là thu nhập. Khi tiêu số tiền đó, bạn ghi khoản chi như bình thường.<br>Chọn <b>Không ghi ví</b> để giảm số để dành khi đầu tư bị lỗ, hoặc khi khoản này đã được theo dõi ở một ví Sổ tiết kiệm / Đầu tư riêng (tránh tính 2 lần).</p>`;
     return h;
   }, { src: src || first?.k, amount: 0, walletId: defaultWallet(), date: today() });

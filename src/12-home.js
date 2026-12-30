@@ -7,7 +7,7 @@ function homeLayout() {
 async function setHome(lay) { S.settings.home = { order: lay.map(c => c.id), hidden: lay.filter(c => !c.on).map(c => c.id) }; await saveSettings(); rerenderSheet(); render(); }
 function openHomeEdit() {
   openSheet(() => { const lay = homeLayout(); return shHead('Tuỳ chỉnh trang chủ', null, '', 'Xong') + `<p class="note">Tài sản ròng và nhắc nhở luôn ở đầu trang.</p>
-    <div class="list">${lay.map((c, i) => `<div class="item" style="${c.on ? '' : 'opacity:.55'}">${icBox(HOME_CARDS[c.id][0], '#8b5cf6')}<span class="mid"><div class="t" style="white-space:normal;font-size:15px">${HOME_CARDS[c.id][1]}</div></span>
+    <div class="list">${lay.map((c, i) => `<div class="item" style="${c.on ? '' : 'opacity:.55'}">${icBox(ico(HOME_CARDS[c.id][0]), '#8b5cf6')}<span class="mid"><div class="t" style="white-space:normal;font-size:15px">${HOME_CARDS[c.id][1]}</div></span>
       <button class="mv" data-a="homeMove" data-v="${c.id}" data-n="-1" aria-label="Đưa ${HOME_CARDS[c.id][1]} lên" ${i ? '' : 'disabled'}>↑</button><button class="mv" data-a="homeMove" data-v="${c.id}" data-n="1" aria-label="Đưa ${HOME_CARDS[c.id][1]} xuống" ${i < lay.length - 1 ? '' : 'disabled'}>↓</button>
       <label class="switch" style="margin-left:4px"><input type="checkbox" data-change="homeShow" data-k="${c.id}" ${c.on ? 'checked' : ''}><span></span></label></div>`).join('')}</div>
     <button class="btn sec sm" data-a="homeReset">Khôi phục mặc định</button>`; });
