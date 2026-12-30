@@ -59,6 +59,7 @@ function viewHome() {
   const mk = curMonth(), st = monthStats(mk), h = new Date().getHours();
   const greet = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
   let out = hdr(`${greet} 👋`, { right: `<button class="iconbtn" data-a="toggleHide" aria-label="${UI.hide ? 'Hiện số tiền' : 'Ẩn số tiền'}">${ico(UI.hide ? '🙈' : '👁️')}</button><button class="iconbtn" data-a="go" data-v="settings" aria-label="Cài đặt">${ico('⚙️')}</button>` });
+  out += `<p class="motto">${MOTTO}</p>`;
   const prevExp = monthStats(addMonth(mk, -1)).exp;
   const day = new Date().getDate();
   const al = assetsLiab(); const nwDelta = netWorth() - netWorth(addDays(mk + '-01', -1));

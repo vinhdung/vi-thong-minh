@@ -270,7 +270,7 @@ function openDebt(id) {
 
 // ---------- Chào mừng ----------
 function openOnboarding() {
-  openSheet(s => `<div style="text-align:center;padding:10px 0"><img src="icons/icon-192.png" width="76" height="76" style="border-radius:20px;box-shadow:var(--shadow)"><h2 style="margin:12px 0 4px">Chào mừng đến Ví Thông Minh</h2><div class="muted">Quản lý tiền bạc rõ ràng – dữ liệu chỉ nằm trên iPhone của bạn.</div></div>
+  openSheet(s => `<div style="text-align:center;padding:10px 0"><img src="icons/icon-192.png" width="76" height="76" style="border-radius:20px;box-shadow:var(--shadow)"><h2 style="margin:12px 0 4px">Chào mừng đến Ví Thông Minh</h2><p class="motto" style="margin:0 0 8px">${MOTTO}</p><div class="muted">Quản lý tiền bạc rõ ràng – dữ liệu chỉ nằm trên iPhone của bạn.</div></div>
     <div class="sec-t">Chọn phương pháp ngân sách</div><div class="list">${[['jars', '🫙', '6 chiếc lọ (JARS)', 'Chia thu nhập vào 6 lọ: Thiết yếu 55%, Tự do TC 10%, Tiết kiệm 10%, Giáo dục 10%, Hưởng thụ 10%, Cho đi 5%'],
       ['503020', '⚖️', 'Quy tắc 50/30/20', '50% thiết yếu, 30% mong muốn, 20% tiết kiệm & đầu tư'], ['category', '🏷️', 'Theo danh mục', 'Tự đặt hạn mức cho từng danh mục chi']]
       .map(([v, i, t, d]) => `<button class="item" data-a="onbMethod" data-v="${v}">${icBox(i, '#8b5cf6')}<span class="mid"><div class="t">${t}</div><div class="s" style="white-space:normal">${d}</div></span><span>${s.method === v ? '✅' : '⚪'}</span></button>`).join('')}</div>

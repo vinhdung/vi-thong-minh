@@ -49,7 +49,8 @@ const ICONS = {
 ICONS['✍️'] = ICONS['✏️']; ICONS['🔒'] = ICONS['🔐'];
 const ico = k => ICONS[k] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>` : k;
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
+const MOTTO = 'Tích tiểu thành đại –<br>tiết kiệm hôm nay, làm chủ ngày mai';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -685,6 +686,7 @@ function viewHome() {
   const mk = curMonth(), st = monthStats(mk), h = new Date().getHours();
   const greet = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
   let out = hdr(`${greet} 👋`, { right: `<button class="iconbtn" data-a="toggleHide" aria-label="${UI.hide ? 'Hiện số tiền' : 'Ẩn số tiền'}">${ico(UI.hide ? '🙈' : '👁️')}</button><button class="iconbtn" data-a="go" data-v="settings" aria-label="Cài đặt">${ico('⚙️')}</button>` });
+  out += `<p class="motto">${MOTTO}</p>`;
   const prevExp = monthStats(addMonth(mk, -1)).exp;
   const day = new Date().getDate();
   const al = assetsLiab(); const nwDelta = netWorth() - netWorth(addDays(mk + '-01', -1));
@@ -950,7 +952,7 @@ const PAGES = {
   },
   goals() {
     const act = S.goals.filter(g => !g.done), done = S.goals.filter(g => g.done);
-    let out = hdr('Mục tiêu tiết kiệm', { right: `<button class="iconbtn" data-a="editGoal" aria-label="Thêm mới">${ico('＋')}</button>` });
+    let out = hdr('Mục tiêu tiết kiệm', { right: `<button class="iconbtn" data-a="editGoal" aria-label="Thêm mới">${ico('＋')}</button>` }) + `<p class="motto">${MOTTO}</p>`;
     if (!S.goals.length) out += emptyBox('🏆', 'Đặt mục tiêu: quỹ dự phòng, mua xe, du lịch...<br>App sẽ tính số tiền cần để dành mỗi tháng.', `<button class="btn" data-a="editGoal">${ico('＋')} Tạo mục tiêu</button>`);
     for (const g of act) {
       const saved = goalSaved(g), pct = g.target ? saved / g.target * 100 : 0, left = Math.max(0, g.target - saved);
@@ -1342,7 +1344,7 @@ function openDebt(id) {
 
 // ---------- Chào mừng ----------
 function openOnboarding() {
-  openSheet(s => `<div style="text-align:center;padding:10px 0"><img src="icons/icon-192.png" width="76" height="76" style="border-radius:20px;box-shadow:var(--shadow)"><h2 style="margin:12px 0 4px">Chào mừng đến Ví Thông Minh</h2><div class="muted">Quản lý tiền bạc rõ ràng – dữ liệu chỉ nằm trên iPhone của bạn.</div></div>
+  openSheet(s => `<div style="text-align:center;padding:10px 0"><img src="icons/icon-192.png" width="76" height="76" style="border-radius:20px;box-shadow:var(--shadow)"><h2 style="margin:12px 0 4px">Chào mừng đến Ví Thông Minh</h2><p class="motto" style="margin:0 0 8px">${MOTTO}</p><div class="muted">Quản lý tiền bạc rõ ràng – dữ liệu chỉ nằm trên iPhone của bạn.</div></div>
     <div class="sec-t">Chọn phương pháp ngân sách</div><div class="list">${[['jars', '🫙', '6 chiếc lọ (JARS)', 'Chia thu nhập vào 6 lọ: Thiết yếu 55%, Tự do TC 10%, Tiết kiệm 10%, Giáo dục 10%, Hưởng thụ 10%, Cho đi 5%'],
       ['503020', '⚖️', 'Quy tắc 50/30/20', '50% thiết yếu, 30% mong muốn, 20% tiết kiệm & đầu tư'], ['category', '🏷️', 'Theo danh mục', 'Tự đặt hạn mức cho từng danh mục chi']]
       .map(([v, i, t, d]) => `<button class="item" data-a="onbMethod" data-v="${v}">${icBox(i, '#8b5cf6')}<span class="mid"><div class="t">${t}</div><div class="s" style="white-space:normal">${d}</div></span><span>${s.method === v ? '✅' : '⚪'}</span></button>`).join('')}</div>

@@ -349,3 +349,4 @@ button, .item, .chip { touch-action: manipulation; }
 .say button { padding: 9px 16px; border-radius: 12px; font-weight: 700; font-size: 14px; background: rgba(79,70,229,.12); color: var(--primary, #4f46e5); }
 :root[data-theme="dark"] .say button { color: #a5b4fc; }
 .lg .n { min-width: 0; white-space: normal; }
+.motto { margin: -8px 2px 14px; font-size: 13.5px; line-height: 1.4; font-weight: 600; font-style: italic; color: var(--muted); text-wrap: balance; }
