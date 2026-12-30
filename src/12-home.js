@@ -1,5 +1,5 @@
 // ================= Trang chủ: gộp nhắc nhở, tuỳ chỉnh thẻ =================
-const HOME_CARDS = { quick: ['🔗', 'Lối tắt'], budget: ['🎯', 'Ngân sách'], recent: ['🧾', 'Giao dịch gần đây'], week: ['📉', 'Chi tiêu 7 ngày'], wallets: ['👛', 'Ví của tôi'], goals: ['🏆', 'Mục tiêu tiết kiệm'], debts: ['🤝', 'Vay nợ'], income: ['📥', 'Expected Income'] };
+const HOME_CARDS = { say: ['✍️', 'Ghi nhanh bằng một câu'], quick: ['🔗', 'Lối tắt'], budget: ['🎯', 'Ngân sách'], recent: ['🧾', 'Giao dịch gần đây'], week: ['📉', 'Chi tiêu 7 ngày'], wallets: ['👛', 'Ví của tôi'], goals: ['🏆', 'Mục tiêu tiết kiệm'], debts: ['🤝', 'Vay nợ'], income: ['📥', 'Expected Income'] };
 function homeLayout() {
   const h = S.settings.home || {}, ids = Object.keys(HOME_CARDS), order = (h.order || []).filter(id => HOME_CARDS[id]), hidden = h.hidden || [];
   return [...order, ...ids.filter(id => !order.includes(id))].map(id => ({ id, on: !hidden.includes(id) }));

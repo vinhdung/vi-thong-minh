@@ -113,7 +113,9 @@ function exportExcel() {
   }
   const s5 = { name: 'Vay nợ', widths: [12, 20, 16, 16, 16, 12, 14, 16, 30], rows: [['Loại', 'Người', 'Số tiền', 'Đã trả', 'Còn lại', 'Hạn', 'Lãi suất', 'Lãi đã trả', 'Ghi chú']] };
   for (const d of S.debts) s5.rows.push([d.kind === 'borrow' ? 'Đi vay' : 'Cho vay', d.person, d.amount, debtPaid(d), debtLeft(d), d.due ? { date: d.due } : '', rateText(d), intPaid(d), d.note || '']);
-  const blob = buildXlsx([s1, s2, s3, s4, s5]);
+  const s6 = { name: 'Đầu tư', widths: [24, 16, 12, 12, 16, 16, 16, 16, 16], rows: [['Tên', 'Loại', 'Số lượng', 'Đơn vị', 'Vốn', 'Giá hiện tại', 'Giá trị', 'Lãi/lỗ tạm tính', 'Lãi/lỗ đã chốt']] };
+  for (const h of S.holdings) { const p = holdPos(h); s6.rows.push([h.name, hk(h)[0], p.qty, h.unit, p.cost, p.price, p.value, p.gain, p.realized]); }
+  const blob = buildXlsx(S.holdings.length ? [s1, s2, s3, s4, s5, s6] : [s1, s2, s3, s4, s5]);
   shareFile(blob, `ViThongMinh-${today().replace(/-/g, '')}.xlsx`, 'Xuất Excel');
 }
 
@@ -121,7 +123,7 @@ function exportExcel() {
 function backupData() {
   const settings = Object.assign({}, S.settings); delete settings.pinHash; delete settings.pinSalt; delete settings.bioId; delete settings.bkPass;
   return { app: 'vi-thong-minh', schema: 1, version: APP_VERSION, exportedAt: new Date().toISOString(),
-    data: { wallets: S.wallets, categories: S.categories, transactions: S.transactions, goals: S.goals, recurring: S.recurring, debts: S.debts, incomes: S.incomes, settings } };
+    data: { wallets: S.wallets, categories: S.categories, transactions: S.transactions, goals: S.goals, recurring: S.recurring, debts: S.debts, incomes: S.incomes, holdings: S.holdings, settings } };
 }
 // ---------- Mã hoá AES-256-GCM, khoá dẫn xuất PBKDF2-SHA256 ----------
 const KDF_ITER = 310000;

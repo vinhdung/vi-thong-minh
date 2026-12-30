@@ -344,3 +344,7 @@ button, .item, .chip { touch-action: manipulation; }
 :root[data-theme="dark"] .ic .ico { filter: brightness(1.55); }
 .item .mid .s { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .item > select { max-width: 48%; text-overflow: ellipsis; }
+.say { display: flex; gap: 8px; margin-bottom: 14px; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 6px 6px 6px 14px; }
+.say input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 16px; color: var(--text); outline: none; }
+.say button { padding: 9px 16px; border-radius: 12px; font-weight: 700; font-size: 14px; background: rgba(79,70,229,.12); color: var(--primary, #4f46e5); }
+:root[data-theme="dark"] .say button { color: #a5b4fc; }

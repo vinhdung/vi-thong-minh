@@ -56,14 +56,15 @@ function toast(msg, ms = 2200, act) {
 function haptic() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } }
 
 // ================= IndexedDB =================
-const STORES = ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'incomes', 'kv'];
+const STORES = ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'incomes', 'holdings', 'kv'];
 const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('vi-thong-minh', 2);
+      const r = indexedDB.open('vi-thong-minh', 3);
       r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
-      r.onsuccess = () => { this.db = r.result; res(); };
+      r.onsuccess = () => { this.db = r.result; this.db.onversionchange = () => this.db.close(); res(); };
+      r.onblocked = () => alert('App đang mở ở một cửa sổ khác. Hãy đóng cửa sổ đó rồi mở lại app để hoàn tất cập nhật.');
       r.onerror = () => rej(r.error);
     });
   },
@@ -90,7 +91,7 @@ const DB = {
 };
 
 // ================= Trạng thái =================
-const S = { wallets: [], categories: [], transactions: [], goals: [], recurring: [], debts: [], incomes: [], settings: null };
+const S = { wallets: [], categories: [], transactions: [], goals: [], recurring: [], debts: [], incomes: [], holdings: [], settings: null };
 const UI = { incRange: 'month', tab: 'home', stack: [], month: curMonth(), txFilter: 'all', txWallet: '', txCat: '', txSearch: '', repType: 'expense', catType: 'expense', debtTab: 'borrow', hide: false };
 
 const JARS = {
@@ -158,6 +159,7 @@ function defaultCategories() {
     { id: 'c_debt_out', name: 'Cho vay / Trả nợ', icon: '🤝', color: '#0ea5e9', type: 'expense', system: true, nr: true },
     { id: 'c_loan_int', name: 'Lãi vay', icon: '💸', color: '#dc2626', type: 'expense', jar: 'NEC', group: 'needs', system: true },
     { id: 'c_loan_int_in', name: 'Lãi cho vay', icon: '💰', color: '#059669', type: 'income', system: true },
+    { id: 'c_inv_sell', name: 'Bán đầu tư', icon: '📈', color: '#10b981', type: 'income', system: true, nr: true },
     { id: 'c_save_in', name: 'Rút tiền để dành', icon: '🐷', color: '#8b5cf6', type: 'income', system: true, nr: true },
     { id: 'c_adj_in', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'income', system: true, nr: true },
     { id: 'c_adj_out', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'expense', system: true, nr: true }
@@ -215,12 +217,12 @@ function walletBalance(wid, upto = today()) {
 function debtLeftAt(d, upto) { if (upto && d.date > upto) return 0; return Math.max(0, d.amount - sum((d.payments || []).filter(p => !upto || p.date <= upto), p => p.amount)); }
 /* Tiền để dành = khoản chi nhóm Tiết kiệm & Đầu tư / góp mục tiêu (đã rời ví nhưng vẫn là tài sản) − phần đã rút.
    Chỉ tính tiền thật sự ra khỏi ví: khoản góp "Không ghi ví" vẫn nằm trong số dư ví nên không cộng lại. */
-const isSaving = t => t.type === 'expense' && (!!t.goalId || cat(t.categoryId).group === 'savings');
+const isSaving = t => t.type === 'expense' && (!!t.goalId || !!t.holdId || cat(t.categoryId).group === 'savings');
 function savedMap(upto = today()) {
   const m = {};
   for (const t of S.transactions) {
     if (upto && t.date > upto) continue;
-    const out = t.categoryId === 'c_save_in'; if (!out && !isSaving(t)) continue;
+    const out = t.categoryId === 'c_save_in'; if (!out && (!isSaving(t) || t.holdId)) continue; // khoản có holdId đã tính theo giá trị ở mục Đầu tư
     const k = t.goalId ? 'g:' + t.goalId : 'c:' + (out ? t.srcCat || 'c_saving' : t.categoryId);
     m[k] = (m[k] || 0) + (out ? -t.amount : t.amount);
   }
@@ -235,14 +237,14 @@ function savedMeta(k) {
 const debtNow = d => debtLeftAt(d, today());
 function assetsLiab() {
   const bs = activeWallets().filter(w => w.includeTotal !== false).map(w => walletBalance(w.id));
-  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtNow) + savedTotal();
+  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtNow) + savedTotal() + investTotal();
   const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtNow);
   return { assets, liab };
 }
-/* Tài sản ròng = số dư các ví tính vào tổng + tiền để dành + khoản cho vay chưa thu − khoản đi vay chưa trả */
+/* Tài sản ròng = số dư các ví tính vào tổng + tiền để dành + đầu tư theo giá hiện tại + khoản cho vay chưa thu − khoản đi vay chưa trả */
 function netWorth(upto = today()) {
   const w = sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id, upto));
-  return w + savedTotal(upto) + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
+  return w + savedTotal(upto) + investTotal(upto) + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
 }
 
 function txInMonth(mk) { return S.transactions.filter(t => t.date.startsWith(mk)); }
