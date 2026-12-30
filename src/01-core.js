@@ -77,6 +77,15 @@ const DB = {
       const t = this.db.transaction(store, 'readwrite'); const os = t.objectStore(store);
       arr.forEach(o => os.put(o)); t.oncomplete = () => res(); t.onerror = () => rej(t.error);
     });
+  },
+  /* Thay toàn bộ dữ liệu trong MỘT giao dịch: lỗi ở bất kỳ bước nào thì dữ liệu cũ còn nguyên */
+  replaceAll(map) {
+    return new Promise((res, rej) => {
+      const t = this.db.transaction(STORES, 'readwrite'); let err = null;
+      t.oncomplete = () => res(); t.onabort = t.onerror = () => rej(err || t.error || new Error('Không ghi được dữ liệu'));
+      try { for (const s of STORES) { const os = t.objectStore(s); os.clear(); (map[s] || []).forEach(o => os.put(o)); } }
+      catch (e) { err = e; t.abort(); }
+    });
   }
 };
 
@@ -171,6 +180,7 @@ async function loadAll() {
   for (const s of STORES) if (s !== 'kv') S[s] = await DB.all(s);
   const kv = await DB.all('kv');
   S.settings = Object.assign({}, DEFAULT_SETTINGS, kv.find(k => k.id === 'settings') || {});
+  UI.undo = kv.find(k => k.id === 'restore_undo') || null;
   // Bổ sung danh mục hệ thống nếu thiếu
   if (!S.categories.length) { S.categories = defaultCategories(); await DB.bulk('categories', S.categories); }
   else {

@@ -172,6 +172,7 @@ const A = {
     await applyBackup(obj);
   },
   restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && importBackup(i.files[0]); i.click(); },
+  undoRestore: () => undoRestore(),
   // Ngân sách
   setMethod: async d => { S.settings.method = d.v; await saveSettings(); render(); },
   editIncome: () => openIncome(),

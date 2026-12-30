@@ -77,6 +77,15 @@ const DB = {
       const t = this.db.transaction(store, 'readwrite'); const os = t.objectStore(store);
       arr.forEach(o => os.put(o)); t.oncomplete = () => res(); t.onerror = () => rej(t.error);
     });
+  },
+  /* Thay toàn bộ dữ liệu trong MỘT giao dịch: lỗi ở bất kỳ bước nào thì dữ liệu cũ còn nguyên */
+  replaceAll(map) {
+    return new Promise((res, rej) => {
+      const t = this.db.transaction(STORES, 'readwrite'); let err = null;
+      t.oncomplete = () => res(); t.onabort = t.onerror = () => rej(err || t.error || new Error('Không ghi được dữ liệu'));
+      try { for (const s of STORES) { const os = t.objectStore(s); os.clear(); (map[s] || []).forEach(o => os.put(o)); } }
+      catch (e) { err = e; t.abort(); }
+    });
   }
 };
 
@@ -171,6 +180,7 @@ async function loadAll() {
   for (const s of STORES) if (s !== 'kv') S[s] = await DB.all(s);
   const kv = await DB.all('kv');
   S.settings = Object.assign({}, DEFAULT_SETTINGS, kv.find(k => k.id === 'settings') || {});
+  UI.undo = kv.find(k => k.id === 'restore_undo') || null;
   // Bổ sung danh mục hệ thống nếu thiếu
   if (!S.categories.length) { S.categories = defaultCategories(); await DB.bulk('categories', S.categories); }
   else {
@@ -494,16 +504,42 @@ async function importBackup(file) {
   if (!obj.data) { toast('❌ File sao lưu bị hỏng'); return; }
   applyBackup(obj);
 }
+const DATA_STORES = STORES.filter(s => s !== 'kv');
+/* Kiểm tra file trước khi đụng tới dữ liệu đang có. Trả về mô tả lỗi, hoặc '' nếu hợp lệ */
+function backupProblem(d) {
+  if (!d || typeof d !== 'object') return 'thiếu phần dữ liệu';
+  for (const s of ['wallets', 'categories', 'transactions']) if (!Array.isArray(d[s])) return `thiếu mục ${s}`;
+  for (const s of DATA_STORES) {
+    if (d[s] == null) continue; // file từ bản cũ có thể chưa có mục này
+    if (!Array.isArray(d[s]) || d[s].some(o => !o || typeof o !== 'object' || typeof o.id !== 'string' || !o.id)) return `mục ${s} bị hỏng`;
+  }
+  if (!d.wallets.length) return 'không có ví nào';
+  if (d.transactions.some(t => !['income', 'expense', 'transfer'].includes(t.type) || !Number.isFinite(t.amount) || !/^\d{4}-\d{2}-\d{2}$/.test(t.date))) return 'có giao dịch sai định dạng';
+  return '';
+}
+/* Thay dữ liệu hiện tại, đồng thời giữ lại bản hiện tại trong máy để quay lại được */
+async function swapData(data, settings) {
+  const undo = { id: 'restore_undo', at: new Date().toISOString(), data: Object.fromEntries(DATA_STORES.map(s => [s, S[s]])), settings: S.settings };
+  const map = Object.fromEntries(DATA_STORES.map(s => [s, data[s] || []])); map.kv = [settings, undo];
+  await DB.replaceAll(map);
+  await loadAll(); UI.undo = undo; applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; UI.txCat = ''; UI.txWallet = ''; render();
+}
+const keepSecrets = () => ({ pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass });
 async function applyBackup(obj) {
-  const n = (obj.data.transactions || []).length;
-  if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nToàn bộ dữ liệu hiện tại sẽ bị THAY THẾ.`)) return false;
-  const keep = { pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass };
-  for (const s of STORES) await DB.clear(s);
-  for (const s of ['wallets', 'categories', 'transactions', 'goals', 'recurring', 'debts', 'incomes']) await DB.bulk(s, obj.data[s] || []);
-  await DB.put('kv', Object.assign({}, DEFAULT_SETTINGS, obj.data.settings || {}, keep, { id: 'settings', onboarded: true }));
-  await loadAll(); applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; render();
+  const bad = backupProblem(obj.data);
+  if (bad) { alert(`File sao lưu không dùng được: ${bad}.\n\nDữ liệu hiện tại vẫn giữ nguyên.`); return false; }
+  const n = obj.data.transactions.length;
+  if (!confirm(`Khôi phục bản sao lưu ngày ${new Date(obj.exportedAt).toLocaleString('vi-VN')} (${n} giao dịch)?\n\nDữ liệu hiện tại (${S.transactions.length} giao dịch) sẽ được thay thế. App giữ lại một bản để bạn quay lại được trong Tiện ích.`)) return false;
+  try { await swapData(obj.data, Object.assign({}, DEFAULT_SETTINGS, obj.data.settings || {}, keepSecrets(), { id: 'settings', onboarded: true })); }
+  catch (e) { alert('Khôi phục không thành công: ' + (e.message || e) + '\n\nDữ liệu hiện tại vẫn giữ nguyên.'); return false; }
   toast(`✅ Đã khôi phục ${n} giao dịch`);
   return true;
+}
+async function undoRestore() {
+  const u = UI.undo; if (!u) return;
+  if (!confirm(`Quay lại dữ liệu trước lần khôi phục lúc ${new Date(u.at).toLocaleString('vi-VN')} (${u.data.transactions.length} giao dịch)?\n\nDữ liệu hiện tại (${S.transactions.length} giao dịch) sẽ được giữ lại thay chỗ, nên bạn vẫn đổi ngược lại được.`)) return;
+  try { await swapData(u.data, Object.assign({}, u.settings, keepSecrets())); toast('↩️ Đã quay lại dữ liệu trước đó'); }
+  catch (e) { alert('Không quay lại được: ' + (e.message || e) + '\n\nDữ liệu hiện tại vẫn giữ nguyên.'); }
 }
 async function shareFile(blob, name, title) {
   const file = new File([blob], name, { type: blob.type });
@@ -740,6 +776,7 @@ function viewMore() {
   out += `<div class="sec-t">Dữ liệu</div><div class="list">
     <button class="item chev" data-a="backup">${icBox('💾', '#10b981')}<span class="mid"><div class="t">Sao lưu mã hoá (iCloud Drive)</div><div class="s">${S.settings.lastBackup ? 'Lần cuối: ' + new Date(S.settings.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào'}</div></span></button>
     <button class="item chev" data-a="restore">${icBox('📥', '#3b82f6')}<span class="mid"><div class="t">Khôi phục từ file sao lưu</div><div class="s">Chọn file .json đã lưu</div></span></button>
+    ${UI.undo ? `<button class="item chev" data-a="undoRestore">${icBox('↩️', '#f59e0b')}<span class="mid"><div class="t">Quay lại trước khi khôi phục</div><div class="s">${UI.undo.data.transactions.length} giao dịch · ${new Date(UI.undo.at).toLocaleString('vi-VN')}</div></span></button>` : ''}
     <button class="item chev" data-a="exportExcel">${icBox('📊', '#16a34a')}<span class="mid"><div class="t">Xuất báo cáo Excel</div><div class="s">⚠️ File Excel không mã hoá – chỉ xuất khi cần, xoá sau khi dùng</div></span></button></div>`;
   out += `<div class="sec-t">Sắp ra mắt</div><div class="list">
     <div class="item">${icBox('📈', '#94a3b8')}<span class="mid"><div class="t">Danh mục đầu tư</div><div class="s">Cổ phiếu, vàng, chứng chỉ quỹ</div></span><span class="badge">Sau MVP</span></div>
@@ -1409,6 +1446,7 @@ const A = {
     await applyBackup(obj);
   },
   restore: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && importBackup(i.files[0]); i.click(); },
+  undoRestore: () => undoRestore(),
   // Ngân sách
   setMethod: async d => { S.settings.method = d.v; await saveSettings(); render(); },
   editIncome: () => openIncome(),
