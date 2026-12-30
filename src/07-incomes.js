@@ -58,7 +58,9 @@ function incomeSummary(range) {
   const open = occ.filter(o => o.status !== 'received');
   const safe = sum(open.filter(o => isSafe(o.level)), o => o.amount), all = sum(open, o => o.amount);
   const received = sum(occ.filter(o => o.status === 'received' && o.date >= from), o => o.actual || 0);
-  return { from, to, occ, open, safe, all, received, overdue: open.filter(o => o.status === 'overdue') };
+  // Phần làm tăng tài sản ròng: bỏ khoản thu nợ vì khoản cho vay đã nằm trong tài sản ròng hiện tại
+  const safeNew = sum(open.filter(o => o.src !== 'debt' && isSafe(o.level)), o => o.amount);
+  return { from, to, occ, open, safe, safeNew, all, received, overdue: open.filter(o => o.status === 'overdue') };
 }
 // Cơ sở ngân sách tháng: đã nhận + còn chờ (chắc chắn/khả năng cao) + định kỳ; không gồm thu nợ
 function forecastBase(mk) {
@@ -107,7 +109,7 @@ PAGES.incomes = function () {
   const nw = netWorth();
   out += `<div class="hero" style="background:linear-gradient(135deg,#059669,#0ea5e9 60%,#6366f1)"><div class="lbl">Sẽ về đến ${dshort(sm.to)} · mức thận trọng</div><div class="big">${money(sm.safe)}</div>
     <div class="row"><div class="pill"><div class="lbl">Lạc quan (gồm chưa chắc)</div><div class="v">${money(sm.all)}</div></div><div class="pill"><div class="lbl">Đã nhận từ đầu tháng</div><div class="v">${money(sm.received)}</div></div></div>
-    <div class="lbl" style="margin-top:10px">Tài sản ròng dự kiến: <b>${money(nw + sm.safe)}</b> <span style="opacity:.8">(hiện tại ${short(nw)} + thận trọng)</span></div></div>`;
+    <div class="lbl" style="margin-top:10px">Tài sản ròng dự kiến: <b>${money(nw + sm.safeNew)}</b> <span style="opacity:.8">(hiện tại ${short(nw)} + thận trọng${sm.safe > sm.safeNew ? ', không cộng lại thu nợ' : ''})</span></div></div>`;
   if (sm.overdue.length) out += `<div class="banner danger"><span class="e">⏰</span><div><b>${sm.overdue.length} khoản đã quá ngày dự kiến</b><div class="small">Tổng ${moneyText(sum(sm.overdue, o => o.amount))}. Chạm từng khoản để ghi Đã nhận, dời ngày hoặc bỏ qua.</div></div></div>`;
   // Biểu đồ theo tháng
   const nM = { month: 1, '3m': 3, year: 13 - (+curMonth().slice(5)), '12m': 12 }[r];

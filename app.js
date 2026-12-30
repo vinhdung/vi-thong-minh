@@ -728,10 +728,9 @@ function viewMore() {
 const PAGES = {
   wallets() {
     const ws = activeWallets(), arch = S.wallets.filter(w => w.archived);
-    const assets = sum(ws.filter(w => w.includeTotal !== false), w => Math.max(0, walletBalance(w.id)));
-    const debt = sum(ws.filter(w => w.includeTotal !== false), w => Math.min(0, walletBalance(w.id)));
+    const { assets, liab } = assetsLiab(); // cùng công thức với Tổng quan (gồm cả cho vay / đi vay)
     let out = hdr('Ví & tài khoản', { right: `<button class="iconbtn" data-a="editWallet">＋</button>` });
-    out += `<div class="hero"><div class="lbl">Tài sản ròng</div><div class="big">${money(netWorth())}</div><div class="row"><div class="pill"><div class="lbl">Tài sản</div><div class="v">${money(assets)}</div></div><div class="pill"><div class="lbl">Dư nợ thẻ/âm</div><div class="v">${money(debt)}</div></div></div></div>`;
+    out += `<div class="hero"><div class="lbl">Tài sản ròng</div><div class="big">${money(netWorth())}</div><div class="row"><div class="pill"><div class="lbl">Tổng tài sản</div><div class="v">${money(assets)}</div></div><div class="pill"><div class="lbl">Nợ phải trả</div><div class="v">${money(liab ? -liab : 0)}</div></div></div></div>`;
     const groups = {}; ws.forEach(w => (groups[w.type] = groups[w.type] || []).push(w));
     for (const [t, arr] of Object.entries(groups)) {
       out += `<div class="sec-t">${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t} · ${money(sum(arr, w => walletBalance(w.id)))}</div><div class="list">`;
@@ -1181,7 +1180,7 @@ function openNetWorth() {
     const negW = neg.filter(x => x.w.type !== 'credit');
     if (negW.length) h += `<div class="banner warn" style="margin-top:12px"><span class="e">🔎</span><div><b>Chênh lệch giữa Tổng tài sản và Tài sản ròng đến từ ví bị âm:</b> ${negW.map(x => esc(x.w.name) + ' ' + moneyText(x.b)).join(', ')}.<div class="small">Ví tiền mặt/ngân hàng/ví điện tử không thể âm thật. Thường do chưa nhập đúng số dư ban đầu, hoặc đã ghi khoản chi/cho vay từ ví không đủ tiền. Vào ví → <b>Điều chỉnh số dư</b> cho khớp thực tế.</div></div></div>`;
     h += `<div class="card" style="margin-top:14px"><div class="stat"><span>Tổng tài sản</span><b>${money(assets)}</b></div><div class="stat"><span>− Tổng nợ phải trả</span><b class="exp">${money(liab)}</b></div>
-      <div class="stat"><span><b>= Tài sản ròng</b></span><b class="${nw >= 0 ? 'inc' : 'exp'}">${money(nw)}</b></div><button class="stat" style="width:100%;color:inherit" data-a="nwInc"><span>📥 Tài sản ròng dự kiến (+ thu 3 tháng tới, thận trọng)</span><b>${money(nw + incomeSummary('3m').safe)}</b></button>${assets ? `<div class="stat"><span>Tỷ lệ nợ / tài sản</span><b class="${liab / assets > .4 ? 'exp' : ''}">${(liab / assets * 100).toFixed(1)}%</b></div>` : ''}</div>`;
+      <div class="stat"><span><b>= Tài sản ròng</b></span><b class="${nw >= 0 ? 'inc' : 'exp'}">${money(nw)}</b></div><button class="stat" style="width:100%;color:inherit" data-a="nwInc"><span>📥 Tài sản ròng dự kiến (+ thu 3 tháng tới, thận trọng)</span><b>${money(nw + incomeSummary('3m').safeNew)}</b></button>${assets ? `<div class="stat"><span>Tỷ lệ nợ / tài sản</span><b class="${liab / assets > .4 ? 'exp' : ''}">${(liab / assets * 100).toFixed(1)}%</b></div>` : ''}</div>`;
     if (exc.length) h += `<div class="sec-t">Không tính vào tổng</div><div class="list">${exc.map(w => row(w.icon, '#94a3b8', w.name, 'Đã tắt “Tính vào tổng”', walletBalance(w.id), '', `data-a="nwWallet" data-v="${w.id}"`)).join('')}</div>`;
     h += `<p class="note">Tài sản ròng = số dư các ví + khoản cho vay chưa thu − dư nợ thẻ/ví âm − khoản đi vay chưa trả. Chạm từng dòng để xem chi tiết.</p>`;
     return h;
@@ -1645,7 +1644,9 @@ function incomeSummary(range) {
   const open = occ.filter(o => o.status !== 'received');
   const safe = sum(open.filter(o => isSafe(o.level)), o => o.amount), all = sum(open, o => o.amount);
   const received = sum(occ.filter(o => o.status === 'received' && o.date >= from), o => o.actual || 0);
-  return { from, to, occ, open, safe, all, received, overdue: open.filter(o => o.status === 'overdue') };
+  // Phần làm tăng tài sản ròng: bỏ khoản thu nợ vì khoản cho vay đã nằm trong tài sản ròng hiện tại
+  const safeNew = sum(open.filter(o => o.src !== 'debt' && isSafe(o.level)), o => o.amount);
+  return { from, to, occ, open, safe, safeNew, all, received, overdue: open.filter(o => o.status === 'overdue') };
 }
 // Cơ sở ngân sách tháng: đã nhận + còn chờ (chắc chắn/khả năng cao) + định kỳ; không gồm thu nợ
 function forecastBase(mk) {
@@ -1694,7 +1695,7 @@ PAGES.incomes = function () {
   const nw = netWorth();
   out += `<div class="hero" style="background:linear-gradient(135deg,#059669,#0ea5e9 60%,#6366f1)"><div class="lbl">Sẽ về đến ${dshort(sm.to)} · mức thận trọng</div><div class="big">${money(sm.safe)}</div>
     <div class="row"><div class="pill"><div class="lbl">Lạc quan (gồm chưa chắc)</div><div class="v">${money(sm.all)}</div></div><div class="pill"><div class="lbl">Đã nhận từ đầu tháng</div><div class="v">${money(sm.received)}</div></div></div>
-    <div class="lbl" style="margin-top:10px">Tài sản ròng dự kiến: <b>${money(nw + sm.safe)}</b> <span style="opacity:.8">(hiện tại ${short(nw)} + thận trọng)</span></div></div>`;
+    <div class="lbl" style="margin-top:10px">Tài sản ròng dự kiến: <b>${money(nw + sm.safeNew)}</b> <span style="opacity:.8">(hiện tại ${short(nw)} + thận trọng${sm.safe > sm.safeNew ? ', không cộng lại thu nợ' : ''})</span></div></div>`;
   if (sm.overdue.length) out += `<div class="banner danger"><span class="e">⏰</span><div><b>${sm.overdue.length} khoản đã quá ngày dự kiến</b><div class="small">Tổng ${moneyText(sum(sm.overdue, o => o.amount))}. Chạm từng khoản để ghi Đã nhận, dời ngày hoặc bỏ qua.</div></div></div>`;
   // Biểu đồ theo tháng
   const nM = { month: 1, '3m': 3, year: 13 - (+curMonth().slice(5)), '12m': 12 }[r];

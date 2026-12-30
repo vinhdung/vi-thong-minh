@@ -2,10 +2,9 @@
 const PAGES = {
   wallets() {
     const ws = activeWallets(), arch = S.wallets.filter(w => w.archived);
-    const assets = sum(ws.filter(w => w.includeTotal !== false), w => Math.max(0, walletBalance(w.id)));
-    const debt = sum(ws.filter(w => w.includeTotal !== false), w => Math.min(0, walletBalance(w.id)));
+    const { assets, liab } = assetsLiab(); // cùng công thức với Tổng quan (gồm cả cho vay / đi vay)
     let out = hdr('Ví & tài khoản', { right: `<button class="iconbtn" data-a="editWallet">＋</button>` });
-    out += `<div class="hero"><div class="lbl">Tài sản ròng</div><div class="big">${money(netWorth())}</div><div class="row"><div class="pill"><div class="lbl">Tài sản</div><div class="v">${money(assets)}</div></div><div class="pill"><div class="lbl">Dư nợ thẻ/âm</div><div class="v">${money(debt)}</div></div></div></div>`;
+    out += `<div class="hero"><div class="lbl">Tài sản ròng</div><div class="big">${money(netWorth())}</div><div class="row"><div class="pill"><div class="lbl">Tổng tài sản</div><div class="v">${money(assets)}</div></div><div class="pill"><div class="lbl">Nợ phải trả</div><div class="v">${money(liab ? -liab : 0)}</div></div></div></div>`;
     const groups = {}; ws.forEach(w => (groups[w.type] = groups[w.type] || []).push(w));
     for (const [t, arr] of Object.entries(groups)) {
       out += `<div class="sec-t">${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t} · ${money(sum(arr, w => walletBalance(w.id)))}</div><div class="list">`;
