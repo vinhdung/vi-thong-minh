@@ -296,7 +296,7 @@ function openNetWorth() {
     if (invV) gl.push({ t: 'hold', v: invV });
     const segColors = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#0ea5e9'];
     gl.forEach((g, i) => g.c = segColors[i % segColors.length]);
-    const gName = t => t === 'hold' ? '📈 Đầu tư (cổ phiếu, vàng, quỹ)' : t === 'saved' ? '🐷 Tiền để dành' : t === 'lend' ? '🤝 Cho vay chưa thu' : `${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t}`;
+    const gName = t => t === 'hold' ? '📈 Đầu tư' : t === 'saved' ? '🐷 Tiền để dành' : t === 'lend' ? '🤝 Cho vay chưa thu' : `${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t}`;
     const row = (icon, color, name, sub, v, cls, act) => `<button class="item" ${act || ''}>${icBox(icon, color)}<span class="mid"><div class="t">${esc(name)}</div>${sub ? `<div class="s">${sub}</div>` : ''}</span><span class="r ${cls || ''}">${money(v)}</span></button>`;
     let h = shHead('Chi tiết tài sản ròng', null, '', 'Đóng');
     h += `<div class="hero"><div class="lbl">Tài sản ròng</div><div class="big" style="margin-bottom:4px">${money(nw)}</div><div class="lbl" style="margin-bottom:12px">${delta >= 0 ? '▲' : '▼'} ${money(Math.abs(delta))} so với cuối tháng trước</div>

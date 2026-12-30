@@ -1,0 +1,6 @@
+{
+  "name": "vi-thong-minh",
+  "private": true,
+  "scripts": { "build": "./build.sh", "test": "node tests/run.js" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

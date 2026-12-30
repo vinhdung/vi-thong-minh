@@ -49,7 +49,7 @@ const ICONS = {
 ICONS['✍️'] = ICONS['✏️']; ICONS['🔒'] = ICONS['🔐'];
 const ico = k => ICONS[k] ? `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>` : k;
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
@@ -1056,6 +1056,8 @@ const PAGES = {
     <div class="card"><h3>⚡ Mẹo dùng nhanh</h3><ul class="steps">
       <li>Nút <b>+</b> giữa thanh dưới: ghi khoản mới trong 5 giây. Danh mục tự sắp theo thói quen của bạn.</li>
       <li>Gõ số rồi chạm <b>000</b> để thêm nghìn nhanh.</li>
+      <li>Ghi nhanh bằng một câu: gõ hoặc bấm micro trên bàn phím rồi đọc “ăn trưa 45k momo”, kiểm tra lại và bấm Lưu.</li>
+      <li>Vuốt giao dịch sang trái để xoá; xoá nhầm thì bấm <b>Hoàn tác</b>. Kéo bảng xuống để đóng.</li>
       <li>Chạm vào giao dịch để sửa/xoá; chạm danh mục ở Báo cáo để lọc.</li>
       <li>Đổi phương pháp ngân sách (JARS / 50-30-20 / danh mục) bất cứ lúc nào – dữ liệu giữ nguyên.</li></ul></div>`;
   }
@@ -1366,7 +1368,7 @@ function openNetWorth() {
     if (invV) gl.push({ t: 'hold', v: invV });
     const segColors = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#0ea5e9'];
     gl.forEach((g, i) => g.c = segColors[i % segColors.length]);
-    const gName = t => t === 'hold' ? '📈 Đầu tư (cổ phiếu, vàng, quỹ)' : t === 'saved' ? '🐷 Tiền để dành' : t === 'lend' ? '🤝 Cho vay chưa thu' : `${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t}`;
+    const gName = t => t === 'hold' ? '📈 Đầu tư' : t === 'saved' ? '🐷 Tiền để dành' : t === 'lend' ? '🤝 Cho vay chưa thu' : `${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t}`;
     const row = (icon, color, name, sub, v, cls, act) => `<button class="item" ${act || ''}>${icBox(icon, color)}<span class="mid"><div class="t">${esc(name)}</div>${sub ? `<div class="s">${sub}</div>` : ''}</span><span class="r ${cls || ''}">${money(v)}</span></button>`;
     let h = shHead('Chi tiết tài sản ròng', null, '', 'Đóng');
     h += `<div class="hero"><div class="lbl">Tài sản ròng</div><div class="big" style="margin-bottom:4px">${money(nw)}</div><div class="lbl" style="margin-bottom:12px">${delta >= 0 ? '▲' : '▼'} ${money(Math.abs(delta))} so với cuối tháng trước</div>

@@ -165,6 +165,8 @@ const PAGES = {
     <div class="card"><h3>⚡ Mẹo dùng nhanh</h3><ul class="steps">
       <li>Nút <b>+</b> giữa thanh dưới: ghi khoản mới trong 5 giây. Danh mục tự sắp theo thói quen của bạn.</li>
       <li>Gõ số rồi chạm <b>000</b> để thêm nghìn nhanh.</li>
+      <li>Ghi nhanh bằng một câu: gõ hoặc bấm micro trên bàn phím rồi đọc “ăn trưa 45k momo”, kiểm tra lại và bấm Lưu.</li>
+      <li>Vuốt giao dịch sang trái để xoá; xoá nhầm thì bấm <b>Hoàn tác</b>. Kéo bảng xuống để đóng.</li>
       <li>Chạm vào giao dịch để sửa/xoá; chạm danh mục ở Báo cáo để lọc.</li>
       <li>Đổi phương pháp ngân sách (JARS / 50-30-20 / danh mục) bất cứ lúc nào – dữ liệu giữ nguyên.</li></ul></div>`;
   }
