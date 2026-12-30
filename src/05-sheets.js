@@ -79,6 +79,12 @@ async function saveTxFrom(st, more) {
   if (!st.walletId) return toast('Chọn ví');
   if (st.type === 'transfer') { if (!st.toWalletId || st.toWalletId === st.walletId) return toast('Chọn ví nhận khác ví chuyển'); }
   else if (!st.categoryId) return toast('Chọn danh mục');
+  const dbt = st.id && st.debtId && S.debts.find(x => x.id === st.debtId);
+  if (dbt) {
+    const p = (dbt.payments || []).find(p => p.txId === st.id);
+    if (p && st.amount > debtLeft(dbt) + p.amount) return toast(`Khoản này chỉ còn ${moneyText(debtLeft(dbt) + p.amount)}`, 3000);
+    if (!p && dbt.txId === st.id && st.amount < debtPaid(dbt)) return toast(`Đã ${dbt.kind === 'borrow' ? 'trả' : 'thu'} ${moneyText(debtPaid(dbt))}, không thể sửa thấp hơn`, 3000);
+  }
   if ((st.type === 'expense' || st.type === 'transfer') && !(await walletWarnOk(st.walletId, st.amount, st.id))) return;
   const old = st.id ? S.transactions.find(t => t.id === st.id) : null;
   const tx = Object.assign({}, old || {}, { id: st.id || uid(), type: st.type, amount: st.amount, walletId: st.walletId, toWalletId: st.type === 'transfer' ? st.toWalletId : null,
@@ -86,7 +92,7 @@ async function saveTxFrom(st, more) {
   await save('transactions', tx);
   // đồng bộ liên kết
   if (tx.goalId) { const g = S.goals.find(x => x.id === tx.goalId); const c = g?.contributions.find(c => c.txId === tx.id); if (c) { c.amount = tx.categoryId === 'c_save_in' ? -tx.amount : tx.amount; c.date = tx.date; c.walletId = tx.walletId; await save('goals', g); } }
-  if (tx.debtId) { const d = S.debts.find(x => x.id === tx.debtId); const p = d?.payments.find(p => p.txId === tx.id); if (p) { p.amount = tx.amount; p.date = tx.date; await save('debts', d); } else if (d && d.txId === tx.id) { d.amount = tx.amount; d.date = tx.date; await save('debts', d); } }
+  if (tx.debtId) { const d = S.debts.find(x => x.id === tx.debtId); const p = d?.payments.find(p => p.txId === tx.id); if (p) { p.amount = tx.amount; p.date = tx.date; p.walletId = tx.walletId; await save('debts', d); } else if (d && d.txId === tx.id) { d.amount = tx.amount; d.date = tx.date; d.walletId = tx.walletId; await save('debts', d); } }
   if (tx.incomeId) { const it = S.incomes.find(x => x.id === tx.incomeId); const r = it?.received.find(r => r.txId === tx.id); if (r) { r.amount = tx.amount; r.date = tx.date; r.walletId = tx.walletId; await save('incomes', it); } }
   S.settings.lastWalletId = tx.walletId; await saveSettings();
   haptic();

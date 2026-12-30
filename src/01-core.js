@@ -324,7 +324,7 @@ function nextOccur(r, from) {
   else if (r.freq === 'weekly') d.setDate(d.getDate() + 7 * iv);
   else if (r.freq === 'yearly') d.setFullYear(d.getFullYear() + iv);
   else {
-    const day = parseD(r.startDate).getDate();
+    const day = r.day || parseD(r.startDate).getDate(); // r.day: ngày trong tháng do người dùng dời lịch
     const y = d.getFullYear(), m = d.getMonth() + iv;
     const nd = new Date(y, m, 1); const dim = new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate();
     nd.setDate(Math.min(day, dim)); return dstr(nd);
@@ -332,10 +332,12 @@ function nextOccur(r, from) {
   return dstr(d);
 }
 const FREQ = { daily: 'Hằng ngày', weekly: 'Hằng tuần', monthly: 'Hằng tháng', yearly: 'Hằng năm' };
+const recMissingWallet = r => (r.type === 'transfer' ? [r.walletId, r.toWalletId] : [r.walletId]).some(id => !S.wallets.some(w => w.id === id));
 async function processRecurring() {
-  const t = today(); let n = 0;
+  const t = today(); let n = 0, lost = 0;
   for (const r of S.recurring) {
     if (!r.active) continue; let guard = 0;
+    if (recMissingWallet(r)) { if (r.nextDate <= t) lost++; continue; } // chờ chọn lại ví rồi mới ghi, tránh tiền rơi vào ví đã xoá
     while (r.nextDate && r.nextDate <= t && (!r.endDate || r.nextDate <= r.endDate) && guard++ < 400) {
       const tx = { id: uid(), type: r.type, amount: r.amount, walletId: r.walletId, toWalletId: r.toWalletId || null, categoryId: r.type === 'transfer' ? null : r.categoryId,
         date: r.nextDate, note: r.note || r.name || '', recurringId: r.id, createdAt: Date.now() };
@@ -345,6 +347,7 @@ async function processRecurring() {
     if (r.endDate && r.nextDate > r.endDate) r.active = false;
     await save('recurring', r);
   }
+  if (lost) setTimeout(() => toast(`⚠️ ${lost} lịch định kỳ chưa ghi được vì ví đã bị xoá. Vào Định kỳ để chọn ví khác.`, 4500), n ? 3200 : 600);
   if (n) setTimeout(() => toast(`🔁 Đã tự ghi ${n} giao dịch định kỳ`), 600);
 }
 

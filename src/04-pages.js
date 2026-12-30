@@ -84,7 +84,7 @@ const PAGES = {
     out += `<div class="card grid2"><div><div class="muted small">Thu cố định/tháng</div><b class="inc">${money(mIn)}</b></div><div style="text-align:right"><div class="muted small">Chi cố định/tháng</div><b class="exp">${money(mOut)}</b></div></div>`;
     out += `<div class="list">${[...S.recurring].sort((a, b) => (b.active - a.active) || (a.nextDate < b.nextDate ? -1 : 1)).map(r => {
       const c = r.type === 'transfer' ? { icon: '🔄', color: '#3b82f6' } : cat(r.categoryId);
-      return `<button class="item chev" data-a="editRec" data-id="${r.id}" style="${r.active ? '' : 'opacity:.5'}">${icBox(c.icon, c.color)}<span class="mid"><div class="t">${esc(r.name || cat(r.categoryId).name)}</div><div class="s">${FREQ[r.freq]}${r.interval > 1 ? ` (mỗi ${r.interval})` : ''} · ${r.active ? 'Tiếp theo ' + dshort(r.nextDate) : 'Đã tắt'}</div></span><span class="r ${r.type === 'income' ? 'inc' : r.type === 'expense' ? 'exp' : 'trf'}">${money(r.amount)}</span></button>`;
+      return `<button class="item chev" data-a="editRec" data-id="${r.id}" style="${r.active ? '' : 'opacity:.5'}">${icBox(c.icon, c.color)}<span class="mid"><div class="t">${esc(r.name || cat(r.categoryId).name)}</div><div class="s">${FREQ[r.freq]}${r.interval > 1 ? ` (mỗi ${r.interval})` : ''} · ${recMissingWallet(r) ? '⚠️ Ví đã xoá, chạm để chọn ví khác' : r.active ? 'Tiếp theo ' + dshort(r.nextDate) : 'Đã tắt'}</div></span><span class="r ${r.type === 'income' ? 'inc' : r.type === 'expense' ? 'exp' : 'trf'}">${money(r.amount)}</span></button>`;
     }).join('')}</div>`;
     return out;
   },
