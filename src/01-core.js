@@ -1,5 +1,6 @@
 /* Ví Thông Minh – PWA quản lý tài chính cá nhân. Dữ liệu chỉ lưu cục bộ (IndexedDB). */
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
+const MOTTO = 'Tích tiểu thành đại –<br>tiết kiệm hôm nay, làm chủ ngày mai';
 
 // ================= Tiện ích =================
 const $ = s => document.querySelector(s);
