@@ -128,7 +128,8 @@ const A = {
   nwDebt: d => { closeAllSheets(); UI.debtTab = (S.debts.find(x => x.id === d.v) || {}).kind || 'borrow'; go('debts'); setTimeout(() => openDebt(d.v), 320); },
   editTx: d => { const t = S.transactions.find(x => x.id === d.id); if (t) openTxForm(Object.assign({}, t)); },
   dupTx: () => { const s = F(); closeSheet(); setTimeout(() => openTxForm(Object.assign({}, s, { id: null, date: today(), recurringId: null, goalId: null, debtId: null, createdAt: null })), 320); },
-  txType: d => { const s = F(); if (s.type === d.v) return; s.type = d.v; s.categoryId = null; if (d.v === 'transfer' && !s.toWalletId) s.toWalletId = activeWallets().find(w => w.id !== s.walletId)?.id; rerenderSheet(); },
+  txType: d => { const s = F(); if (s.type === d.v) return; s.type = d.v; s.categoryId = null; s.allCats = false; if (d.v === 'transfer' && !s.toWalletId) s.toWalletId = activeWallets().find(w => w.id !== s.walletId)?.id; rerenderSheet(); },
+  moreCats: () => { const s = F(); s.allCats = !s.allCats; rerenderSheet(); },
   pickCat: d => { F().categoryId = d.v; rerenderSheet(); },
   pickW: d => { const s = F(); s[d.k] = d.v || null; if (d.k === 'walletId' && s.toWalletId === d.v) s.toWalletId = activeWallets().find(w => w.id !== d.v)?.id; rerenderSheet(); },
   quick: d => {
@@ -139,7 +140,7 @@ const A = {
   setDate: d => { F().date = addDays(today(), +d.v); rerenderSheet(); },
   noteSug: d => { const s = F(); s.note = d.v; if (!s.amount) s.amount = +d.amt; rerenderSheet(); },
   saveTx: d => saveTxFrom(F(), d.v === 'more'),
-  delTx: async () => { if (!confirm('Xoá giao dịch này?')) return; await deleteTx(F().id); closeSheet(); render(); toast('🗑️ Đã xoá'); },
+  delTx: async () => { await deleteTx(F().id); closeSheet(); render(); toast('🗑️ Đã xoá'); },
   quickNewCat: () => { const s = F(); openCatForm(null, s.type, true); },
   txFilter: d => { UI.txFilter = d.v; render(); }, txWallet: d => { UI.txWallet = UI.txWallet === d.v ? '' : d.v; render(); }, txCat: d => { UI.txCat = d.v; render(); },
   repType: d => { UI.repType = d.v; render(); }, repCat: d => { UI.txCat = d.v; UI.txFilter = 'all'; setTab('tx'); },

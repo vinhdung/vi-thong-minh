@@ -49,8 +49,9 @@ function dateLabel(s) {
 function dshort(s) { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; }
 function daysBetween(a, b) { return Math.round((parseD(b) - parseD(a)) / 86400000); }
 
-function toast(msg, ms = 2200) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+function toast(msg, ms = 2200, act) {
+  const t = $('#toast'); t.textContent = msg;
+  if (act) { const b = document.createElement('button'); b.className = 'toast-act'; b.dataset.a = act.a; b.textContent = act.label; t.append(b); } t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 function haptic() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } }
@@ -540,7 +541,7 @@ function backupProblem(d) {
 async function swapData(data, settings) {
   const undo = { id: 'restore_undo', at: new Date().toISOString(), data: Object.fromEntries(DATA_STORES.map(s => [s, S[s]])), settings: S.settings };
   const map = Object.fromEntries(DATA_STORES.map(s => [s, data[s] || []])); map.kv = [settings, undo];
-  await DB.replaceAll(map);
+  await DB.replaceAll(map); UI.lastDel = null;
   await loadAll(); UI.undo = undo; applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; UI.txCat = ''; UI.txWallet = ''; render();
 }
 const keepSecrets = () => ({ pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass });
@@ -1035,9 +1036,12 @@ function txFormBody(st, mode) {
   if (st.type === 'transfer') {
     h += `<div class="sec-t">Từ ví</div>${walletPick('walletId', st.walletId)}<div class="sec-t">Đến ví</div>${walletPick('toWalletId', st.toWalletId, { exclude: st.walletId })}`;
   } else {
-    const cs = catsOf(st.type);
-    h += `<div class="sec-t">Danh mục</div><div class="catgrid">${cs.map(c => `<button class="cat ${st.categoryId === c.id ? 'on' : ''}" data-a="pickCat" data-v="${c.id}">${icBox(c.icon, c.color)}${esc(c.name)}</button>`).join('')}
-      <button class="cat" data-a="quickNewCat">${icBox('＋', '#94a3b8')}Thêm mới</button></div>`;
+    // 8 danh mục hay dùng nhất; danh mục đang chọn luôn hiện dù ít dùng
+    const all = catsOf(st.type), top = all.slice(0, 8), sel = all.find(c => c.id === st.categoryId);
+    if (sel && !top.includes(sel)) top[7] = sel;
+    const open = st.allCats || all.length <= 8, cs = open ? all : top;
+    h += `<div class="sec-t row-t">Danh mục${all.length > 8 ? `<button data-a="moreCats">${open ? 'Thu gọn' : `Xem thêm (${all.length - 8})`}</button>` : ''}</div><div class="catgrid">${cs.map(c => `<button class="cat ${st.categoryId === c.id ? 'on' : ''}" data-a="pickCat" data-v="${c.id}">${icBox(c.icon, c.color)}${esc(c.name)}</button>`).join('')}
+      ${open ? `<button class="cat" data-a="quickNewCat">${icBox('＋', '#94a3b8')}Thêm mới</button>` : ''}</div>`;
     h += `<div class="sec-t">Ví</div>${walletPick('walletId', st.walletId)}`;
   }
   if (mode !== 'rec') {
@@ -1058,8 +1062,8 @@ function noteSuggestions(st) {
 function openTxForm(preset = {}) {
   const st = Object.assign({ type: 'expense', amount: 0, categoryId: null, walletId: defaultWallet(), toWalletId: null, date: today(), note: '' }, preset);
   if (st.type === 'transfer' && !st.toWalletId) st.toWalletId = activeWallets().find(w => w.id !== st.walletId)?.id;
-  openSheet(s => shHead(s.id ? 'Sửa giao dịch' : 'Ghi giao dịch', 'saveTx') + txFormBody(s) +
-    `<button class="btn" data-a="saveTx">💾 Lưu</button>` + (s.id ? `<button class="btn sec" data-a="dupTx">📋 Nhân bản</button><button class="btn danger" data-a="delTx">🗑️ Xoá giao dịch</button>` : `<button class="btn sec" data-a="saveTx" data-v="more">Lưu & ghi tiếp</button>`)
+  openSheet(s => shHead(s.id ? 'Sửa giao dịch' : 'Ghi giao dịch', 'saveTx') + `<div class="txform">${txFormBody(s)}</div>` +
+    (s.id ? `<button class="btn" data-a="saveTx">💾 Lưu</button><button class="btn sec" data-a="dupTx">📋 Nhân bản</button><button class="btn danger" data-a="delTx">🗑️ Xoá giao dịch</button>` : `<div class="savebar"><button class="btn sec" data-a="saveTx" data-v="more">Lưu & ghi tiếp</button><button class="btn" data-a="saveTx">💾 Lưu</button></div>`)
     + (s.recurringId ? `<p class="note">🔁 Giao dịch tạo tự động từ lịch định kỳ.</p>` : '') + (s.goalId ? `<p class="note">🏆 Khoản góp vào mục tiêu tiết kiệm.</p>` : '') + (s.debtId ? `<p class="note">🤝 Liên kết với khoản vay nợ.</p>` : ''), st);
   if (!st.id) setTimeout(() => { const a = $('#amt'); a && a.focus(); }, 320);
 }
@@ -1434,7 +1438,8 @@ const A = {
   nwDebt: d => { closeAllSheets(); UI.debtTab = (S.debts.find(x => x.id === d.v) || {}).kind || 'borrow'; go('debts'); setTimeout(() => openDebt(d.v), 320); },
   editTx: d => { const t = S.transactions.find(x => x.id === d.id); if (t) openTxForm(Object.assign({}, t)); },
   dupTx: () => { const s = F(); closeSheet(); setTimeout(() => openTxForm(Object.assign({}, s, { id: null, date: today(), recurringId: null, goalId: null, debtId: null, createdAt: null })), 320); },
-  txType: d => { const s = F(); if (s.type === d.v) return; s.type = d.v; s.categoryId = null; if (d.v === 'transfer' && !s.toWalletId) s.toWalletId = activeWallets().find(w => w.id !== s.walletId)?.id; rerenderSheet(); },
+  txType: d => { const s = F(); if (s.type === d.v) return; s.type = d.v; s.categoryId = null; s.allCats = false; if (d.v === 'transfer' && !s.toWalletId) s.toWalletId = activeWallets().find(w => w.id !== s.walletId)?.id; rerenderSheet(); },
+  moreCats: () => { const s = F(); s.allCats = !s.allCats; rerenderSheet(); },
   pickCat: d => { F().categoryId = d.v; rerenderSheet(); },
   pickW: d => { const s = F(); s[d.k] = d.v || null; if (d.k === 'walletId' && s.toWalletId === d.v) s.toWalletId = activeWallets().find(w => w.id !== d.v)?.id; rerenderSheet(); },
   quick: d => {
@@ -1445,7 +1450,7 @@ const A = {
   setDate: d => { F().date = addDays(today(), +d.v); rerenderSheet(); },
   noteSug: d => { const s = F(); s.note = d.v; if (!s.amount) s.amount = +d.amt; rerenderSheet(); },
   saveTx: d => saveTxFrom(F(), d.v === 'more'),
-  delTx: async () => { if (!confirm('Xoá giao dịch này?')) return; await deleteTx(F().id); closeSheet(); render(); toast('🗑️ Đã xoá'); },
+  delTx: async () => { await deleteTx(F().id); closeSheet(); render(); toast('🗑️ Đã xoá'); },
   quickNewCat: () => { const s = F(); openCatForm(null, s.type, true); },
   txFilter: d => { UI.txFilter = d.v; render(); }, txWallet: d => { UI.txWallet = UI.txWallet === d.v ? '' : d.v; render(); }, txCat: d => { UI.txCat = d.v; render(); },
   repType: d => { UI.repType = d.v; render(); }, repCat: d => { UI.txCat = d.v; UI.txFilter = 'all'; setTab('tx'); },
@@ -2337,6 +2342,25 @@ Object.assign(A, {
     rerenderSheet(); render(); toast('✅ Đã rút tiền để dành');
   }
 });
+// ================= Hoàn tác sau khi xoá =================
+UI.lastDel = null;
+async function withUndo(label, fn) {
+  const before = {}; for (const s of DATA_STORES) before[s] = new Map(S[s].map(o => [o.id, JSON.stringify(o)]));
+  await fn();
+  // chỉ nhớ các mục bị xoá hoặc bị đổi theo; khoản ghi thêm sau đó không bị ảnh hưởng khi hoàn tác
+  const old = [];
+  for (const s of DATA_STORES) { const now = new Map(S[s].map(o => [o.id, o])); for (const [id, j] of before[s]) if (!now.has(id) || JSON.stringify(now.get(id)) !== j) old.push([s, j]); }
+  if (!old.length) return; // người dùng bấm Huỷ
+  UI.lastDel = old; toast(label, 6000, { a: 'undoDel', label: 'Hoàn tác' });
+}
+A.undoDel = async () => {
+  const old = UI.lastDel; if (!old) return; UI.lastDel = null;
+  for (const [s, j] of old) await save(s, JSON.parse(j));
+  if (SH.length) rerenderSheet(); render(); toast('↩️ Đã hoàn tác');
+};
+for (const [k, label] of Object.entries({ delTx: '🗑️ Đã xoá giao dịch', delGoal: '🗑️ Đã xoá mục tiêu', delContrib: '🗑️ Đã xoá lần góp', delRec: '🗑️ Đã xoá lịch định kỳ', delDebt: '🗑️ Đã xoá khoản vay nợ', delPayment: '🗑️ Đã xoá lần thanh toán', delInc: '🗑️ Đã xoá khoản dự kiến', delWallet: '🗑️ Đã xoá ví' })) {
+  const run = A[k]; A[k] = d => withUndo(label, () => run(d));
+}
 // ================= Khởi động =================
 (async function init() {
   try {

@@ -46,9 +46,12 @@ function txFormBody(st, mode) {
   if (st.type === 'transfer') {
     h += `<div class="sec-t">Từ ví</div>${walletPick('walletId', st.walletId)}<div class="sec-t">Đến ví</div>${walletPick('toWalletId', st.toWalletId, { exclude: st.walletId })}`;
   } else {
-    const cs = catsOf(st.type);
-    h += `<div class="sec-t">Danh mục</div><div class="catgrid">${cs.map(c => `<button class="cat ${st.categoryId === c.id ? 'on' : ''}" data-a="pickCat" data-v="${c.id}">${icBox(c.icon, c.color)}${esc(c.name)}</button>`).join('')}
-      <button class="cat" data-a="quickNewCat">${icBox('＋', '#94a3b8')}Thêm mới</button></div>`;
+    // 8 danh mục hay dùng nhất; danh mục đang chọn luôn hiện dù ít dùng
+    const all = catsOf(st.type), top = all.slice(0, 8), sel = all.find(c => c.id === st.categoryId);
+    if (sel && !top.includes(sel)) top[7] = sel;
+    const open = st.allCats || all.length <= 8, cs = open ? all : top;
+    h += `<div class="sec-t row-t">Danh mục${all.length > 8 ? `<button data-a="moreCats">${open ? 'Thu gọn' : `Xem thêm (${all.length - 8})`}</button>` : ''}</div><div class="catgrid">${cs.map(c => `<button class="cat ${st.categoryId === c.id ? 'on' : ''}" data-a="pickCat" data-v="${c.id}">${icBox(c.icon, c.color)}${esc(c.name)}</button>`).join('')}
+      ${open ? `<button class="cat" data-a="quickNewCat">${icBox('＋', '#94a3b8')}Thêm mới</button>` : ''}</div>`;
     h += `<div class="sec-t">Ví</div>${walletPick('walletId', st.walletId)}`;
   }
   if (mode !== 'rec') {
@@ -69,8 +72,8 @@ function noteSuggestions(st) {
 function openTxForm(preset = {}) {
   const st = Object.assign({ type: 'expense', amount: 0, categoryId: null, walletId: defaultWallet(), toWalletId: null, date: today(), note: '' }, preset);
   if (st.type === 'transfer' && !st.toWalletId) st.toWalletId = activeWallets().find(w => w.id !== st.walletId)?.id;
-  openSheet(s => shHead(s.id ? 'Sửa giao dịch' : 'Ghi giao dịch', 'saveTx') + txFormBody(s) +
-    `<button class="btn" data-a="saveTx">💾 Lưu</button>` + (s.id ? `<button class="btn sec" data-a="dupTx">📋 Nhân bản</button><button class="btn danger" data-a="delTx">🗑️ Xoá giao dịch</button>` : `<button class="btn sec" data-a="saveTx" data-v="more">Lưu & ghi tiếp</button>`)
+  openSheet(s => shHead(s.id ? 'Sửa giao dịch' : 'Ghi giao dịch', 'saveTx') + `<div class="txform">${txFormBody(s)}</div>` +
+    (s.id ? `<button class="btn" data-a="saveTx">💾 Lưu</button><button class="btn sec" data-a="dupTx">📋 Nhân bản</button><button class="btn danger" data-a="delTx">🗑️ Xoá giao dịch</button>` : `<div class="savebar"><button class="btn sec" data-a="saveTx" data-v="more">Lưu & ghi tiếp</button><button class="btn" data-a="saveTx">💾 Lưu</button></div>`)
     + (s.recurringId ? `<p class="note">🔁 Giao dịch tạo tự động từ lịch định kỳ.</p>` : '') + (s.goalId ? `<p class="note">🏆 Khoản góp vào mục tiêu tiết kiệm.</p>` : '') + (s.debtId ? `<p class="note">🤝 Liên kết với khoản vay nợ.</p>` : ''), st);
   if (!st.id) setTimeout(() => { const a = $('#amt'); a && a.focus(); }, 320);
 }

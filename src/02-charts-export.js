@@ -168,7 +168,7 @@ function backupProblem(d) {
 async function swapData(data, settings) {
   const undo = { id: 'restore_undo', at: new Date().toISOString(), data: Object.fromEntries(DATA_STORES.map(s => [s, S[s]])), settings: S.settings };
   const map = Object.fromEntries(DATA_STORES.map(s => [s, data[s] || []])); map.kv = [settings, undo];
-  await DB.replaceAll(map);
+  await DB.replaceAll(map); UI.lastDel = null;
   await loadAll(); UI.undo = undo; applyTheme(); closeAllSheets(); UI.stack = []; UI.tab = 'home'; UI.txCat = ''; UI.txWallet = ''; render();
 }
 const keepSecrets = () => ({ pinHash: S.settings.pinHash, pinSalt: S.settings.pinSalt, bioId: S.settings.bioId, bkPass: S.settings.bkPass });

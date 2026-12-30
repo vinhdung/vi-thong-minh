@@ -296,3 +296,20 @@ button.stat:active, button.pill:active, button.card:active { opacity: .7; }
   #print i{display:inline-block;width:10px;height:10px;border-radius:3px}
   #print .pf{margin-top:14px;color:#94a3b8;font-size:9px}
 }
+
+/* ---- Màn ghi giao dịch gọn + Hoàn tác ---- */
+.row-t { display: flex; justify-content: space-between; align-items: center; }
+.row-t button { color: var(--primary); font-weight: 600; font-size: 13px; padding: 10px 0 10px 16px; margin: -10px 0; }
+:root[data-theme="dark"] .row-t button { color: #a5b4fc; }
+.txform .seg { margin-bottom: 10px; }
+.txform .amount-box { padding: 10px 14px; }
+.txform .amount-box input { font-size: 32px; padding: 0; }
+.txform .quick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.txform .quick button { padding: 9px 0; font-size: 12.5px; }
+.txform .sec-t { margin: 10px 4px 6px; }
+.txform .catgrid { gap: 6px; }
+.txform .chips { margin-bottom: 4px; }
+.savebar { position: sticky; bottom: calc(-1 * (var(--sab) + 18px)); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--bg); padding-bottom: calc(var(--sab) + 6px); margin-bottom: calc(-1 * (var(--sab) + 12px)); }
+.savebar .btn { margin: 8px 0 4px; padding: 14px 6px; }
+#toast .toast-act { color: #a5b4fc; font-weight: 700; margin-left: 14px; padding: 8px 4px; }
+#toast:has(.toast-act) { display: flex; align-items: center; width: max-content; padding-block: 4px; }
