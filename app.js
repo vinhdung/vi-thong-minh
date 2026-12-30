@@ -147,6 +147,7 @@ function defaultCategories() {
     // Danh mục hệ thống – không tính vào báo cáo thu/chi
     { id: 'c_debt_in', name: 'Vay / Thu nợ', icon: '🤝', color: '#0ea5e9', type: 'income', system: true, nr: true },
     { id: 'c_debt_out', name: 'Cho vay / Trả nợ', icon: '🤝', color: '#0ea5e9', type: 'expense', system: true, nr: true },
+    { id: 'c_save_in', name: 'Rút tiền để dành', icon: '🐷', color: '#8b5cf6', type: 'income', system: true, nr: true },
     { id: 'c_adj_in', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'income', system: true, nr: true },
     { id: 'c_adj_out', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'expense', system: true, nr: true }
   ];
@@ -184,7 +185,7 @@ async function loadAll() {
 
 // ================= Truy vấn & tính toán =================
 const cat = id => S.categories.find(c => c.id === id) || { id, name: 'Không rõ', icon: '❔', color: '#94a3b8', type: 'expense' };
-const wal = id => S.wallets.find(w => w.id === id) || { id, name: '(đã xoá)', icon: '❔', color: '#94a3b8', type: 'cash' };
+const wal = id => S.wallets.find(w => w.id === id) || { id, name: id ? '(đã xoá)' : 'Không ghi ví', icon: '❔', color: '#94a3b8', type: 'cash' };
 const activeWallets = () => S.wallets.filter(w => !w.archived).sort((a, b) => (a.order || 0) - (b.order || 0));
 const isReport = t => t.type !== 'transfer' && !cat(t.categoryId).nr;
 
@@ -199,16 +200,35 @@ function walletBalance(wid, upto) {
   return b;
 }
 function debtLeftAt(d, upto) { if (upto && d.date > upto) return 0; return Math.max(0, d.amount - sum((d.payments || []).filter(p => !upto || p.date <= upto), p => p.amount)); }
+/* Tiền để dành = khoản chi nhóm Tiết kiệm & Đầu tư / góp mục tiêu (đã rời ví nhưng vẫn là tài sản) − phần đã rút.
+   Chỉ tính tiền thật sự ra khỏi ví: khoản góp "Không ghi ví" vẫn nằm trong số dư ví nên không cộng lại. */
+const isSaving = t => t.type === 'expense' && (!!t.goalId || cat(t.categoryId).group === 'savings');
+function savedMap(upto) {
+  const m = {};
+  for (const t of S.transactions) {
+    if (upto && t.date > upto) continue;
+    const out = t.categoryId === 'c_save_in'; if (!out && !isSaving(t)) continue;
+    const k = t.goalId ? 'g:' + t.goalId : 'c:' + (out ? t.srcCat || 'c_saving' : t.categoryId);
+    m[k] = (m[k] || 0) + (out ? -t.amount : t.amount);
+  }
+  return m;
+}
+const savedTotal = upto => sum(Object.values(savedMap(upto)));
+function savedMeta(k) {
+  const id = k.slice(2);
+  if (k[0] === 'g') { const g = S.goals.find(x => x.id === id); return g ? { name: g.name, icon: g.icon, color: g.color, goal: true } : { name: 'Mục tiêu đã xoá', icon: '🏆', color: '#94a3b8' }; }
+  return cat(id);
+}
 function assetsLiab() {
   const bs = activeWallets().filter(w => w.includeTotal !== false).map(w => walletBalance(w.id));
-  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtLeft);
+  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtLeft) + savedTotal();
   const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtLeft);
   return { assets, liab };
 }
-/* Tài sản ròng = số dư các ví tính vào tổng + khoản cho vay chưa thu − khoản đi vay chưa trả */
+/* Tài sản ròng = số dư các ví tính vào tổng + tiền để dành + khoản cho vay chưa thu − khoản đi vay chưa trả */
 function netWorth(upto) {
   const w = sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id, upto));
-  return w + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
+  return w + savedTotal(upto) + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
 }
 
 function txInMonth(mk) { return S.transactions.filter(t => t.date.startsWith(mk)); }
@@ -218,7 +238,9 @@ function monthStats(mk) {
   const exp = sum(txs.filter(t => t.type === 'expense'), t => t.amount);
   const byCat = {};
   for (const t of txs) byCat[t.categoryId] = (byCat[t.categoryId] || 0) + t.amount;
-  return { inc, exp, net: inc - exp, byCat, txs };
+  // saved: phần chi để dành; rate: tỷ lệ tiết kiệm = (thu − chi tiêu dùng) ÷ thu
+  const saved = sum(txs.filter(isSaving), t => t.amount);
+  return { inc, exp, net: inc - exp, saved, rate: inc ? (inc - exp + saved) / inc * 100 : null, byCat, txs };
 }
 function sortTx(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0); }
 
@@ -429,7 +451,7 @@ function exportExcel() {
   const s4 = { name: 'Theo danh mục', widths: [10, 26, 8, 18], rows: [['Tháng', 'Danh mục', 'Loại', 'Số tiền (VND)']] };
   for (const mk of months) {
     const st = monthStats(mk);
-    s3.rows.push([mk, st.inc, st.exp, st.net, st.inc ? Math.round(st.net / st.inc * 100) + '%' : '']);
+    s3.rows.push([mk, st.inc, st.exp, st.net, st.rate == null ? '' : Math.round(st.rate) + '%']);
     Object.entries(st.byCat).sort((a, b) => b[1] - a[1]).forEach(([cid, v]) => s4.rows.push([mk, cat(cid).name, cat(cid).type === 'income' ? 'Thu' : 'Chi', v]));
   }
   const s5 = { name: 'Vay nợ', widths: [12, 20, 16, 16, 16, 12, 30], rows: [['Loại', 'Người', 'Số tiền', 'Đã trả', 'Còn lại', 'Hạn', 'Ghi chú']] };
@@ -552,7 +574,7 @@ function viewHome() {
   const prevExp = monthStats(addMonth(mk, -1)).exp;
   const day = new Date().getDate();
   const al = assetsLiab(); const nwDelta = netWorth() - netWorth(addDays(mk + '-01', -1));
-  const rate = st.inc ? Math.round(st.net / st.inc * 100) : null;
+  const rate = st.rate == null ? null : Math.round(st.rate);
   const pb = (k, lbl, v, extra = '') => `<button class="pill" data-a="explain" data-v="${k}" style="text-align:left;color:inherit${extra}"><div class="lbl">${lbl} ›</div><div class="v">${v}</div></button>`;
   out += `<div class="hero"><button data-a="netWorth" style="display:block;width:100%;text-align:left;color:inherit;position:relative;z-index:1"><div class="lbl">Tổng tài sản ròng · chạm để xem chi tiết ›</div><div class="big" style="margin-bottom:2px">${money(netWorth())}</div></button>
     <button data-a="explain" data-v="delta" class="lbl" style="display:block;color:inherit;margin-bottom:12px;position:relative;z-index:1">${nwDelta >= 0 ? '▲' : '▼'} ${money(Math.abs(nwDelta))} so với đầu tháng ›</button>
@@ -670,7 +692,8 @@ function viewReport() {
     <div class="stat"><span>Thu nhập</span><b class="inc">${money(st.inc)}</b></div>
     <div class="stat"><span>Chi tiêu</span><b class="exp">${money(st.exp)}</b></div>
     <div class="stat"><span>Chênh lệch</span><b class="${st.net >= 0 ? 'inc' : 'exp'}">${money(st.net, { sign: true })}</b></div>
-    <div class="stat"><span>Tỷ lệ tiết kiệm</span><b>${st.inc ? Math.round(st.net / st.inc * 100) + '%' : '—'}</b></div>
+    ${st.saved ? `<div class="stat"><span>Trong chi có tiền để dành</span><b>${money(st.saved)}</b></div>` : ''}
+    <div class="stat"><span>Tỷ lệ tiết kiệm</span><b>${st.rate == null ? '—' : Math.round(st.rate) + '%'}</b></div>
     <div class="stat"><span>Chi trung bình/ngày</span><b>${daysPassed ? money(st.exp / daysPassed) : '—'}</b></div>
     ${mk === curMonth() && daysPassed ? `<div class="stat"><span>Dự báo chi cả tháng</span><b>${money(st.exp / daysPassed * dim)}</b></div>` : ''}
     <div class="stat"><span>So với tháng trước</span><b class="${chg > 0 ? 'exp' : 'inc'}">${chg == null ? '—' : (chg > 0 ? '▲ ' : '▼ ') + Math.abs(chg) + '%'}</b></div></div>`;
@@ -988,7 +1011,7 @@ async function saveTxFrom(st, more) {
     categoryId: st.type === 'transfer' ? null : st.categoryId, date: st.date || today(), note: (st.note || '').trim(), createdAt: old?.createdAt || Date.now() });
   await save('transactions', tx);
   // đồng bộ liên kết
-  if (tx.goalId) { const g = S.goals.find(x => x.id === tx.goalId); const c = g?.contributions.find(c => c.txId === tx.id); if (c) { c.amount = tx.amount; c.date = tx.date; await save('goals', g); } }
+  if (tx.goalId) { const g = S.goals.find(x => x.id === tx.goalId); const c = g?.contributions.find(c => c.txId === tx.id); if (c) { c.amount = tx.categoryId === 'c_save_in' ? -tx.amount : tx.amount; c.date = tx.date; c.walletId = tx.walletId; await save('goals', g); } }
   if (tx.debtId) { const d = S.debts.find(x => x.id === tx.debtId); const p = d?.payments.find(p => p.txId === tx.id); if (p) { p.amount = tx.amount; p.date = tx.date; await save('debts', d); } else if (d && d.txId === tx.id) { d.amount = tx.amount; d.date = tx.date; await save('debts', d); } }
   if (tx.incomeId) { const it = S.incomes.find(x => x.id === tx.incomeId); const r = it?.received.find(r => r.txId === tx.id); if (r) { r.amount = tx.amount; r.date = tx.date; r.walletId = tx.walletId; await save('incomes', it); } }
   S.settings.lastWalletId = tx.walletId; await saveSettings();
@@ -1086,7 +1109,8 @@ function openGoal(id) {
       <div class="sec-t">Góp thêm</div><div class="amount-box income"><input id="amt" data-f="amount" data-money inputmode="numeric" placeholder="0" value="${fmtInput(s.amount)}"></div>
       <div class="sec-t">Lấy tiền từ ví</div>${walletPick('walletId', s.walletId, { none: true })}
       <button class="btn" data-a="contribute">🐷 Góp vào mục tiêu</button>
-      <p class="note">Khi chọn ví, app ghi 1 khoản chi danh mục “Tiết kiệm” (tính vào lọ Tiết kiệm dài hạn / nhóm 20%).</p>
+      <p class="note">Khi chọn ví, app ghi 1 khoản chi danh mục “Tiết kiệm” (tính vào lọ Tiết kiệm dài hạn / nhóm 20%). Tiền này vẫn được tính trong Tài sản ròng.</p>
+      ${(savedMap()['g:' + g.id] || 0) > 0 ? `<button class="btn sec sm" data-a="openSaved" data-v="g:${g.id}">↩️ Rút tiền khỏi mục tiêu</button>` : ''}
       ${(g.contributions || []).length ? `<div class="sec-t">Lịch sử góp</div><div class="list">${[...g.contributions].sort((a, b) => a.date < b.date ? 1 : -1).map(c => `<div class="item"><span class="mid"><div class="t">${money(c.amount)}</div><div class="s">${dshort(c.date)}${c.walletId ? ' · ' + esc(wal(c.walletId).name) : ''}</div></span><button class="swipe-del" data-a="delContrib" data-v="${c.id}">Xoá</button></div>`).join('')}</div>` : ''}
       <div class="grid2"><button class="btn sec sm" data-a="editGoal" data-id="${g.id}">✏️ Sửa</button><button class="btn sec sm" data-a="goalDone">${g.done ? '↩️ Mở lại' : '✅ Hoàn thành'}</button></div>
       <button class="btn danger sm" data-a="delGoal">🗑️ Xoá mục tiêu</button>`;
@@ -1154,15 +1178,16 @@ function openNetWorth() {
     const ws = activeWallets(), inc = ws.filter(w => w.includeTotal !== false), exc = ws.filter(w => w.includeTotal === false);
     const pos = inc.map(w => ({ w, b: walletBalance(w.id) })).filter(x => x.b > 0), neg = inc.map(w => ({ w, b: walletBalance(w.id) })).filter(x => x.b < 0);
     const lend = S.debts.filter(d => d.kind === 'lend' && debtLeft(d) > 0), borrow = S.debts.filter(d => d.kind === 'borrow' && debtLeft(d) > 0);
-    const assets = sum(pos, x => x.b) + sum(lend, debtLeft), liab = -sum(neg, x => x.b) + sum(borrow, debtLeft), nw = assets - liab;
+    const saved = savedTotal(), assets = sum(pos, x => x.b) + sum(lend, debtLeft) + saved, liab = -sum(neg, x => x.b) + sum(borrow, debtLeft), nw = assets - liab;
     const prevEnd = addDays(curMonth() + '-01', -1), delta = nw - netWorth(prevEnd);
     // nhóm tài sản theo loại ví
     const groups = {}; pos.forEach(x => (groups[x.w.type] = groups[x.w.type] || []).push(x));
     const gl = Object.entries(groups).map(([t, arr]) => ({ t, arr, v: sum(arr, x => x.b), color: arr[0].w.color })).sort((a, b) => b.v - a.v);
     if (lend.length) gl.push({ t: 'lend', v: sum(lend, debtLeft), color: '#0ea5e9' });
+    if (saved > 0) gl.push({ t: 'saved', v: saved });
     const segColors = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#0ea5e9'];
     gl.forEach((g, i) => g.c = segColors[i % segColors.length]);
-    const gName = t => t === 'lend' ? '🤝 Cho vay chưa thu' : `${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t}`;
+    const gName = t => t === 'saved' ? '🐷 Tiền để dành' : t === 'lend' ? '🤝 Cho vay chưa thu' : `${WTYPES[t]?.icon || ''} ${WTYPES[t]?.name || t}`;
     const row = (icon, color, name, sub, v, cls, act) => `<button class="item" ${act || ''}>${icBox(icon, color)}<span class="mid"><div class="t">${esc(name)}</div>${sub ? `<div class="s">${sub}</div>` : ''}</span><span class="r ${cls || ''}">${money(v)}</span></button>`;
     let h = shHead('Chi tiết tài sản ròng', null, '', 'Đóng');
     h += `<div class="hero"><div class="lbl">Tài sản ròng</div><div class="big" style="margin-bottom:4px">${money(nw)}</div><div class="lbl" style="margin-bottom:12px">${delta >= 0 ? '▲' : '▼'} ${money(Math.abs(delta))} so với cuối tháng trước</div>
@@ -1170,8 +1195,9 @@ function openNetWorth() {
     if (assets) h += `<div class="card"><h3>🍩 Cơ cấu tài sản</h3><div class="donut-wrap" style="width:170px">${donut(gl.map(g => ({ v: g.v, color: g.c })), 170, 24)}<div class="donut-c"><div><span class="muted small">Tài sản</span><b>${short(assets)}</b></div></div></div>
       <div class="legend">${gl.map(g => `<div class="lg"><span class="dot" style="background:${g.c}"></span><span class="n">${gName(g.t)}</span><span class="p">${(g.v / assets * 100).toFixed(1)}%</span><span class="v">${money(g.v)}</span></div>`).join('')}</div></div>`;
     h += `<div class="sec-t">➕ Tài sản · ${money(assets)}</div>`;
-    if (!pos.length && !lend.length) h += `<div class="list"><div class="item"><span class="mid muted">Chưa có tài sản dương</span></div></div>`;
-    for (const g of gl.filter(g => g.t !== 'lend')) h += `<div class="day-h"><span>${gName(g.t)}</span><span>${money(g.v)}</span></div><div class="list">${g.arr.sort((a, b) => b.b - a.b).map(x => row(x.w.icon, x.w.color, x.w.name, `${(x.b / assets * 100).toFixed(1)}% tổng tài sản`, x.b, '', `data-a="nwWallet" data-v="${x.w.id}"`)).join('')}</div>`;
+    if (!pos.length && !lend.length && !saved) h += `<div class="list"><div class="item"><span class="mid muted">Chưa có tài sản dương</span></div></div>`;
+    for (const g of gl.filter(g => g.arr)) h += `<div class="day-h"><span>${gName(g.t)}</span><span>${money(g.v)}</span></div><div class="list">${g.arr.sort((a, b) => b.b - a.b).map(x => row(x.w.icon, x.w.color, x.w.name, `${(x.b / assets * 100).toFixed(1)}% tổng tài sản`, x.b, '', `data-a="nwWallet" data-v="${x.w.id}"`)).join('')}</div>`;
+    if (saved) h += `<div class="day-h"><span>🐷 Tiền để dành</span><span>${money(saved)}</span></div><div class="list">${savedList().map(x => row(x.icon, x.color, x.name, x.goal ? 'Góp mục tiêu' : 'Đã ghi chi vào danh mục này', x.v, '', 'data-a="openSaved"')).join('')}</div>`;
     if (lend.length) h += `<div class="day-h"><span>🤝 Cho vay chưa thu</span><span>${money(sum(lend, debtLeft))}</span></div><div class="list">${lend.map(d => row('📤', '#10b981', d.person, d.due ? 'Hạn ' + dshort(d.due) : 'Khoản phải thu', debtLeft(d), 'inc', `data-a="nwDebt" data-v="${d.id}"`)).join('')}</div>`;
     h += `<div class="sec-t">➖ Nợ phải trả · ${money(-liab)}</div>`;
     if (!neg.length && !borrow.length) h += `<div class="list"><div class="item"><span class="mid">🎉 Không có khoản nợ nào</span></div></div>`;
@@ -1182,7 +1208,7 @@ function openNetWorth() {
     h += `<div class="card" style="margin-top:14px"><div class="stat"><span>Tổng tài sản</span><b>${money(assets)}</b></div><div class="stat"><span>− Tổng nợ phải trả</span><b class="exp">${money(liab)}</b></div>
       <div class="stat"><span><b>= Tài sản ròng</b></span><b class="${nw >= 0 ? 'inc' : 'exp'}">${money(nw)}</b></div><button class="stat" style="width:100%;color:inherit" data-a="nwInc"><span>📥 Tài sản ròng dự kiến (+ thu 3 tháng tới, thận trọng)</span><b>${money(nw + incomeSummary('3m').safeNew)}</b></button>${assets ? `<div class="stat"><span>Tỷ lệ nợ / tài sản</span><b class="${liab / assets > .4 ? 'exp' : ''}">${(liab / assets * 100).toFixed(1)}%</b></div>` : ''}</div>`;
     if (exc.length) h += `<div class="sec-t">Không tính vào tổng</div><div class="list">${exc.map(w => row(w.icon, '#94a3b8', w.name, 'Đã tắt “Tính vào tổng”', walletBalance(w.id), '', `data-a="nwWallet" data-v="${w.id}"`)).join('')}</div>`;
-    h += `<p class="note">Tài sản ròng = số dư các ví + khoản cho vay chưa thu − dư nợ thẻ/ví âm − khoản đi vay chưa trả. Chạm từng dòng để xem chi tiết.</p>`;
+    h += `<p class="note">Tài sản ròng = số dư các ví + tiền để dành (tiết kiệm, đầu tư, góp mục tiêu) + khoản cho vay chưa thu − dư nợ thẻ/ví âm − khoản đi vay chưa trả. Chạm từng dòng để xem chi tiết.</p>`;
     return h;
   }, {});
 }
@@ -1825,14 +1851,14 @@ const EXPLAIN = {
   inc: () => explainFlow('income'),
   exp: () => explainFlow('expense'),
   rate() {
-    const mk = curMonth(), st = monthStats(mk), r = st.inc ? st.net / st.inc * 100 : null;
+    const mk = curMonth(), st = monthStats(mk), r = st.rate, kept = st.net + st.saved;
     let h = shHead('Tỷ lệ tiết kiệm', null, '', 'Đóng');
-    h += formula([['Thu nhập tháng', money(st.inc), 'inc'], ['− Chi tiêu tháng', money(st.exp), 'exp'], ['= Phần còn lại', money(st.net, { sign: true }), st.net >= 0 ? 'inc' : 'exp'], ['Tỷ lệ = Còn lại ÷ Thu nhập', r == null ? 'Chưa có thu nhập' : r.toFixed(1) + '%']]);
+    h += formula([['Thu nhập tháng', money(st.inc), 'inc'], ['− Chi tiêu tháng', money(st.exp), 'exp'], ['+ Tiền để dành nằm trong chi', money(st.saved)], ['= Phần giữ lại được', money(kept, { sign: true }), kept >= 0 ? 'inc' : 'exp'], ['Tỷ lệ = Giữ lại ÷ Thu nhập', r == null ? 'Chưa có thu nhập' : r.toFixed(1) + '%']]);
     const verdict = r == null ? 'Chưa ghi khoản thu nào trong tháng nên chưa tính được.' : r >= 30 ? '🌟 Rất tốt – trên 30%.' : r >= 20 ? '✅ Đạt chuẩn 20% (quy tắc 50/30/20).' : r >= 10 ? '⚠️ Dưới chuẩn 20% – nên rà soát nhóm Hưởng thụ/Mong muốn.' : r >= 0 ? '⛔ Thấp – dưới 10%.' : '⛔ Chi vượt thu trong tháng.';
     h += `<div class="banner ${r != null && r >= 20 ? 'info' : 'warn'}"><span class="e">📌</span><div>${verdict}${mk === curMonth() ? '<div class="small">Tháng chưa kết thúc, tỷ lệ sẽ giảm dần khi phát sinh thêm chi tiêu.</div>' : ''}</div></div>`;
-    const rows = []; for (let i = 5; i >= 0; i--) { const m = addMonth(mk, -i), s = monthStats(m); rows.push({ m, r: s.inc ? s.net / s.inc * 100 : null, s }); }
+    const rows = []; for (let i = 5; i >= 0; i--) { const m = addMonth(mk, -i), s = monthStats(m); rows.push({ m, r: s.rate, s }); }
     h += `<div class="card"><h3>📈 6 tháng gần nhất</h3>${rows.map(x => `<div class="bud"><div class="top">${monthLabel(x.m)}<span class="amt ${x.r != null && x.r < 0 ? 'exp' : ''}">${x.r == null ? '—' : x.r.toFixed(0) + '%'}</span></div><div class="prog ${x.r != null && x.r < 10 ? 'over' : x.r != null && x.r < 20 ? 'warn' : ''}"><i style="width:${x.r == null ? 0 : clamp(x.r, 0, 100)}%"></i></div><div class="bot"><span>Thu ${short(x.s.inc)}</span><span>Chi ${short(x.s.exp)}</span></div></div>`).join('')}</div>`;
-    h += `<p class="note">Chỉ tính thu/chi thật. Không gồm chuyển tiền giữa các ví, vay/cho vay, thu/trả nợ và điều chỉnh số dư. Khoản góp mục tiêu (danh mục Tiết kiệm/Đầu tư) vẫn tính là chi.</p>`;
+    h += `<p class="note">Chỉ tính thu/chi thật. Không gồm chuyển tiền giữa các ví, vay/cho vay, thu/trả nợ và điều chỉnh số dư. Tiền góp mục tiêu, tiết kiệm, đầu tư vẫn nằm trong tổng Chi nhưng được coi là tiền giữ lại khi tính tỷ lệ này.</p>`;
     return h;
   },
   avg() {
@@ -1869,13 +1895,16 @@ const EXPLAIN = {
     const adj = sum(txs.filter(x => x.categoryId === 'c_adj_in'), x => x.amount) - sum(txs.filter(x => x.categoryId === 'c_adj_out'), x => x.amount);
     const rec = d => sum(S.debts.filter(x => x.kind === 'lend'), x => debtLeftAt(x, d)) - sum(S.debts.filter(x => x.kind === 'borrow'), x => debtLeftAt(x, d));
     const debtTx = sum(txs.filter(x => x.categoryId === 'c_debt_in'), x => x.amount) - sum(txs.filter(x => x.categoryId === 'c_debt_out'), x => x.amount);
-    const debtEff = rec(t) - rec(pe) + debtTx, other = delta - (inc - exp) - adj - debtEff;
+    const debtEff = rec(t) - rec(pe) + debtTx, 
+      savedEff = savedTotal(t) - savedTotal(pe) + sum(txs.filter(x => x.categoryId === 'c_save_in' && x.walletId), x => x.amount),
+      other = delta - (inc - exp) - adj - debtEff - savedEff;
     let h = shHead('Biến động tài sản ròng', null, '', 'Đóng');
     h += formula([['Tài sản ròng cuối ' + monthLabel(addMonth(mk, -1)).toLowerCase(), money(before)], ['Tài sản ròng hiện tại', money(now)], ['= Thay đổi từ đầu tháng', money(delta, { sign: true }), delta >= 0 ? 'inc' : 'exp']]);
     const row = (l, v, sub, act) => `<button class="stat" style="width:100%;color:inherit;text-align:left" ${act || ''}><span>${l}${sub ? `<div class="small muted">${sub}</div>` : ''}</span><b class="${v > 0 ? 'inc' : v < 0 ? 'exp' : ''}">${money(v, { sign: true })}</b></button>`;
     h += `<div class="card"><h3>🧩 Thay đổi đến từ đâu</h3>
       ${row('⬇ Thu nhập', inc, 'Lương, thưởng, thu khác…', 'data-a="explain" data-v="inc"')}
       ${row('⬆ Chi tiêu', -exp, 'Mọi khoản chi thật trong tháng', 'data-a="explain" data-v="exp"')}
+      ${savedEff ? row('🐷 Tiền để dành', savedEff, 'Tiết kiệm, đầu tư, góp mục tiêu: đã trừ ở Chi tiêu nhưng vẫn là tài sản', 'data-a="openSaved"') : ''}
       ${adj ? row('⚖️ Điều chỉnh số dư', adj, 'Chênh lệch khi bạn khớp số dư ví với thực tế') : ''}
       ${Math.abs(debtEff) > 0 ? row('🤝 Vay / cho vay không ghi ví', debtEff, 'Khoản phải thu/phải trả mới thêm hoặc xoá mà không qua ví') : ''}
       ${Math.abs(other) > 0 ? row('📦 Khác', other, 'Ví mới/sửa số dư ban đầu, chuyển sang ví không tính vào tổng') : ''}
@@ -1901,7 +1930,7 @@ function explainFlow(type) {
   const isI = type === 'income';
   let h = shHead(`${isI ? 'Thu nhập' : 'Chi tiêu'} ${monthLabel(mk).toLowerCase()}`, null, '', 'Đóng');
   h += formula([[`Tổng ${rep.length} khoản ${isI ? 'thu' : 'chi'} thật`, money(total), isI ? 'inc' : 'exp'],
-    ...(ex.length ? [[`Không tính: ${ex.length} khoản vay/nợ, điều chỉnh`, money(sum(ex, t => t.amount)), 'muted']] : []),
+    ...(ex.length ? [[`Không tính: ${ex.length} khoản vay/nợ, rút để dành, điều chỉnh`, money(sum(ex, t => t.amount)), 'muted']] : []),
     ['Tháng trước (cả tháng)', money(pv)], ...(isI ? [] : [['Trung bình/ngày', money(total / new Date().getDate())]])]);
   h += `<div class="card"><h3>🍩 Theo danh mục <span class="more small muted" style="font-weight:400">chạm để lọc</span></h3>${catBreakdown(rep, total)}</div>`;
   if (rep.length) h += `<div class="card"><h3>👛 Theo ví</h3>${walletBreakdown(rep)}</div>`;
@@ -2191,6 +2220,41 @@ Object.assign(A, {
   anPdf: () => anPrint()
 });
 C.anField = el => { const k = el.dataset.k; UI.an[k] = el.type === 'checkbox' ? el.checked : el.value; render(); };
+// ================= Tiền để dành (tiết kiệm, đầu tư, góp mục tiêu) =================
+const savedList = () => Object.entries(savedMap()).filter(([, v]) => v).map(([k, v]) => ({ k, v, ...savedMeta(k) })).sort((a, b) => b.v - a.v);
+function openSaved(src) {
+  const first = savedList().find(x => x.v > 0);
+  openSheet(s => {
+    const list = savedList(), can = list.filter(x => x.v > 0), cur = can.find(x => x.k === s.src);
+    let h = shHead('Tiền để dành', null, '', 'Đóng');
+    h += `<div class="card"><div class="muted small">Tổng đang để dành</div><b style="font-size:22px">${money(savedTotal())}</b></div>`;
+    h += `<div class="list">${list.map(x => `<div class="item">${icBox(x.icon, x.color)}<span class="mid"><div class="t">${esc(x.name)}</div></span><span class="r">${money(x.v)}</span></div>`).join('') || '<div class="item muted">Chưa có khoản nào</div>'}</div>`;
+    if (!can.length) return h;
+    h += `<div class="sec-t">Rút từ khoản</div><div class="walletpick">${can.map(x => `<button class="wp ${s.src === x.k ? 'on' : ''}" data-a="savedSrc" data-v="${x.k}">${x.icon} ${esc(x.name)}<div class="s">${moneyText(x.v)}</div></button>`).join('')}</div>
+      <div class="amount-box income"><div class="lbl">Số tiền rút (₫)</div><input id="amt" data-f="amount" data-money inputmode="numeric" placeholder="0" value="${fmtInput(s.amount)}"></div>
+      <div class="sec-t">Tiền về ví</div>${walletPick('walletId', s.walletId, { none: true })}
+      <div class="field">${frow('Ngày', `<input type="date" data-f="date" value="${s.date}">`)}</div>
+      <button class="btn" data-a="savedOut" ${cur ? '' : 'disabled'}>↩️ Rút tiền để dành</button>
+      <p class="note">Rút về ví không tính là thu nhập. Khi tiêu số tiền đó, bạn ghi khoản chi như bình thường.<br>Chọn <b>Không ghi ví</b> để giảm số để dành khi đầu tư bị lỗ, hoặc khi khoản này đã được theo dõi ở một ví Sổ tiết kiệm / Đầu tư riêng (tránh tính 2 lần).</p>`;
+    return h;
+  }, { src: src || first?.k, amount: 0, walletId: defaultWallet(), date: today() });
+}
+Object.assign(A, {
+  openSaved: d => openSaved(d.v),
+  savedSrc: d => { F().src = d.v; rerenderSheet(); },
+  savedOut: async () => {
+    const s = F(), left = savedMap()[s.src] || 0, m = savedMeta(s.src || 'c:');
+    if (!(s.amount > 0)) return toast('Nhập số tiền rút');
+    if (s.amount > left) return toast(`"${m.name}" chỉ còn ${moneyText(left)}`);
+    if (!confirm(`Rút ${moneyText(s.amount)} từ "${m.name}" ${s.walletId ? 'về ví ' + wal(s.walletId).name : '(không ghi ví)'}?`)) return;
+    const goalId = s.src[0] === 'g' ? s.src.slice(2) : null, g = goalId && S.goals.find(x => x.id === goalId);
+    const tx = { id: uid(), type: 'income', amount: s.amount, walletId: s.walletId || null, categoryId: 'c_save_in', srcCat: goalId ? 'c_saving' : s.src.slice(2), goalId, date: s.date || today(), note: 'Rút: ' + m.name, createdAt: Date.now() };
+    await save('transactions', tx);
+    if (g) { g.contributions = g.contributions || []; g.contributions.push({ id: uid(), date: tx.date, amount: -tx.amount, walletId: tx.walletId, txId: tx.id }); await save('goals', g); }
+    s.amount = 0; if (!savedMap()[s.src]) s.src = savedList().find(x => x.v > 0)?.k;
+    rerenderSheet(); render(); toast('✅ Đã rút tiền để dành');
+  }
+});
 // ================= Khởi động =================
 (async function init() {
   try {

@@ -147,6 +147,7 @@ function defaultCategories() {
     // Danh mục hệ thống – không tính vào báo cáo thu/chi
     { id: 'c_debt_in', name: 'Vay / Thu nợ', icon: '🤝', color: '#0ea5e9', type: 'income', system: true, nr: true },
     { id: 'c_debt_out', name: 'Cho vay / Trả nợ', icon: '🤝', color: '#0ea5e9', type: 'expense', system: true, nr: true },
+    { id: 'c_save_in', name: 'Rút tiền để dành', icon: '🐷', color: '#8b5cf6', type: 'income', system: true, nr: true },
     { id: 'c_adj_in', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'income', system: true, nr: true },
     { id: 'c_adj_out', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'expense', system: true, nr: true }
   ];
@@ -184,7 +185,7 @@ async function loadAll() {
 
 // ================= Truy vấn & tính toán =================
 const cat = id => S.categories.find(c => c.id === id) || { id, name: 'Không rõ', icon: '❔', color: '#94a3b8', type: 'expense' };
-const wal = id => S.wallets.find(w => w.id === id) || { id, name: '(đã xoá)', icon: '❔', color: '#94a3b8', type: 'cash' };
+const wal = id => S.wallets.find(w => w.id === id) || { id, name: id ? '(đã xoá)' : 'Không ghi ví', icon: '❔', color: '#94a3b8', type: 'cash' };
 const activeWallets = () => S.wallets.filter(w => !w.archived).sort((a, b) => (a.order || 0) - (b.order || 0));
 const isReport = t => t.type !== 'transfer' && !cat(t.categoryId).nr;
 
@@ -199,16 +200,35 @@ function walletBalance(wid, upto) {
   return b;
 }
 function debtLeftAt(d, upto) { if (upto && d.date > upto) return 0; return Math.max(0, d.amount - sum((d.payments || []).filter(p => !upto || p.date <= upto), p => p.amount)); }
+/* Tiền để dành = khoản chi nhóm Tiết kiệm & Đầu tư / góp mục tiêu (đã rời ví nhưng vẫn là tài sản) − phần đã rút.
+   Chỉ tính tiền thật sự ra khỏi ví: khoản góp "Không ghi ví" vẫn nằm trong số dư ví nên không cộng lại. */
+const isSaving = t => t.type === 'expense' && (!!t.goalId || cat(t.categoryId).group === 'savings');
+function savedMap(upto) {
+  const m = {};
+  for (const t of S.transactions) {
+    if (upto && t.date > upto) continue;
+    const out = t.categoryId === 'c_save_in'; if (!out && !isSaving(t)) continue;
+    const k = t.goalId ? 'g:' + t.goalId : 'c:' + (out ? t.srcCat || 'c_saving' : t.categoryId);
+    m[k] = (m[k] || 0) + (out ? -t.amount : t.amount);
+  }
+  return m;
+}
+const savedTotal = upto => sum(Object.values(savedMap(upto)));
+function savedMeta(k) {
+  const id = k.slice(2);
+  if (k[0] === 'g') { const g = S.goals.find(x => x.id === id); return g ? { name: g.name, icon: g.icon, color: g.color, goal: true } : { name: 'Mục tiêu đã xoá', icon: '🏆', color: '#94a3b8' }; }
+  return cat(id);
+}
 function assetsLiab() {
   const bs = activeWallets().filter(w => w.includeTotal !== false).map(w => walletBalance(w.id));
-  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtLeft);
+  const assets = sum(bs.filter(b => b > 0)) + sum(S.debts.filter(d => d.kind === 'lend'), debtLeft) + savedTotal();
   const liab = -sum(bs.filter(b => b < 0)) + sum(S.debts.filter(d => d.kind === 'borrow'), debtLeft);
   return { assets, liab };
 }
-/* Tài sản ròng = số dư các ví tính vào tổng + khoản cho vay chưa thu − khoản đi vay chưa trả */
+/* Tài sản ròng = số dư các ví tính vào tổng + tiền để dành + khoản cho vay chưa thu − khoản đi vay chưa trả */
 function netWorth(upto) {
   const w = sum(activeWallets().filter(w => w.includeTotal !== false), w => walletBalance(w.id, upto));
-  return w + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
+  return w + savedTotal(upto) + sum(S.debts.filter(d => d.kind === 'lend'), d => debtLeftAt(d, upto)) - sum(S.debts.filter(d => d.kind === 'borrow'), d => debtLeftAt(d, upto));
 }
 
 function txInMonth(mk) { return S.transactions.filter(t => t.date.startsWith(mk)); }
@@ -218,7 +238,9 @@ function monthStats(mk) {
   const exp = sum(txs.filter(t => t.type === 'expense'), t => t.amount);
   const byCat = {};
   for (const t of txs) byCat[t.categoryId] = (byCat[t.categoryId] || 0) + t.amount;
-  return { inc, exp, net: inc - exp, byCat, txs };
+  // saved: phần chi để dành; rate: tỷ lệ tiết kiệm = (thu − chi tiêu dùng) ÷ thu
+  const saved = sum(txs.filter(isSaving), t => t.amount);
+  return { inc, exp, net: inc - exp, saved, rate: inc ? (inc - exp + saved) / inc * 100 : null, byCat, txs };
 }
 function sortTx(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0); }
 

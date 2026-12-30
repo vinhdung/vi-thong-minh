@@ -59,7 +59,7 @@ function viewHome() {
   const prevExp = monthStats(addMonth(mk, -1)).exp;
   const day = new Date().getDate();
   const al = assetsLiab(); const nwDelta = netWorth() - netWorth(addDays(mk + '-01', -1));
-  const rate = st.inc ? Math.round(st.net / st.inc * 100) : null;
+  const rate = st.rate == null ? null : Math.round(st.rate);
   const pb = (k, lbl, v, extra = '') => `<button class="pill" data-a="explain" data-v="${k}" style="text-align:left;color:inherit${extra}"><div class="lbl">${lbl} ›</div><div class="v">${v}</div></button>`;
   out += `<div class="hero"><button data-a="netWorth" style="display:block;width:100%;text-align:left;color:inherit;position:relative;z-index:1"><div class="lbl">Tổng tài sản ròng · chạm để xem chi tiết ›</div><div class="big" style="margin-bottom:2px">${money(netWorth())}</div></button>
     <button data-a="explain" data-v="delta" class="lbl" style="display:block;color:inherit;margin-bottom:12px;position:relative;z-index:1">${nwDelta >= 0 ? '▲' : '▼'} ${money(Math.abs(nwDelta))} so với đầu tháng ›</button>
@@ -177,7 +177,8 @@ function viewReport() {
     <div class="stat"><span>Thu nhập</span><b class="inc">${money(st.inc)}</b></div>
     <div class="stat"><span>Chi tiêu</span><b class="exp">${money(st.exp)}</b></div>
     <div class="stat"><span>Chênh lệch</span><b class="${st.net >= 0 ? 'inc' : 'exp'}">${money(st.net, { sign: true })}</b></div>
-    <div class="stat"><span>Tỷ lệ tiết kiệm</span><b>${st.inc ? Math.round(st.net / st.inc * 100) + '%' : '—'}</b></div>
+    ${st.saved ? `<div class="stat"><span>Trong chi có tiền để dành</span><b>${money(st.saved)}</b></div>` : ''}
+    <div class="stat"><span>Tỷ lệ tiết kiệm</span><b>${st.rate == null ? '—' : Math.round(st.rate) + '%'}</b></div>
     <div class="stat"><span>Chi trung bình/ngày</span><b>${daysPassed ? money(st.exp / daysPassed) : '—'}</b></div>
     ${mk === curMonth() && daysPassed ? `<div class="stat"><span>Dự báo chi cả tháng</span><b>${money(st.exp / daysPassed * dim)}</b></div>` : ''}
     <div class="stat"><span>So với tháng trước</span><b class="${chg > 0 ? 'exp' : 'inc'}">${chg == null ? '—' : (chg > 0 ? '▲ ' : '▼ ') + Math.abs(chg) + '%'}</b></div></div>`;
