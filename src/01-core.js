@@ -156,6 +156,8 @@ function defaultCategories() {
     // Danh mục hệ thống – không tính vào báo cáo thu/chi
     { id: 'c_debt_in', name: 'Vay / Thu nợ', icon: '🤝', color: '#0ea5e9', type: 'income', system: true, nr: true },
     { id: 'c_debt_out', name: 'Cho vay / Trả nợ', icon: '🤝', color: '#0ea5e9', type: 'expense', system: true, nr: true },
+    { id: 'c_loan_int', name: 'Lãi vay', icon: '💸', color: '#dc2626', type: 'expense', jar: 'NEC', group: 'needs', system: true },
+    { id: 'c_loan_int_in', name: 'Lãi cho vay', icon: '💰', color: '#059669', type: 'income', system: true },
     { id: 'c_save_in', name: 'Rút tiền để dành', icon: '🐷', color: '#8b5cf6', type: 'income', system: true, nr: true },
     { id: 'c_adj_in', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'income', system: true, nr: true },
     { id: 'c_adj_out', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'expense', system: true, nr: true }

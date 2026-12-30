@@ -206,6 +206,8 @@ function defaultCategories() {
     // Danh mục hệ thống – không tính vào báo cáo thu/chi
     { id: 'c_debt_in', name: 'Vay / Thu nợ', icon: '🤝', color: '#0ea5e9', type: 'income', system: true, nr: true },
     { id: 'c_debt_out', name: 'Cho vay / Trả nợ', icon: '🤝', color: '#0ea5e9', type: 'expense', system: true, nr: true },
+    { id: 'c_loan_int', name: 'Lãi vay', icon: '💸', color: '#dc2626', type: 'expense', jar: 'NEC', group: 'needs', system: true },
+    { id: 'c_loan_int_in', name: 'Lãi cho vay', icon: '💰', color: '#059669', type: 'income', system: true },
     { id: 'c_save_in', name: 'Rút tiền để dành', icon: '🐷', color: '#8b5cf6', type: 'income', system: true, nr: true },
     { id: 'c_adj_in', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'income', system: true, nr: true },
     { id: 'c_adj_out', name: 'Điều chỉnh số dư', icon: '⚖️', color: '#64748b', type: 'expense', system: true, nr: true }
@@ -533,8 +535,8 @@ function exportExcel() {
     s3.rows.push([mk, st.inc, st.exp, st.net, st.rate == null ? '' : Math.round(st.rate) + '%']);
     Object.entries(st.byCat).sort((a, b) => b[1] - a[1]).forEach(([cid, v]) => s4.rows.push([mk, cat(cid).name, cat(cid).type === 'income' ? 'Thu' : 'Chi', v]));
   }
-  const s5 = { name: 'Vay nợ', widths: [12, 20, 16, 16, 16, 12, 30], rows: [['Loại', 'Người', 'Số tiền', 'Đã trả', 'Còn lại', 'Hạn', 'Ghi chú']] };
-  for (const d of S.debts) s5.rows.push([d.kind === 'borrow' ? 'Đi vay' : 'Cho vay', d.person, d.amount, debtPaid(d), debtLeft(d), d.due ? { date: d.due } : '', d.note || '']);
+  const s5 = { name: 'Vay nợ', widths: [12, 20, 16, 16, 16, 12, 14, 16, 30], rows: [['Loại', 'Người', 'Số tiền', 'Đã trả', 'Còn lại', 'Hạn', 'Lãi suất', 'Lãi đã trả', 'Ghi chú']] };
+  for (const d of S.debts) s5.rows.push([d.kind === 'borrow' ? 'Đi vay' : 'Cho vay', d.person, d.amount, debtPaid(d), debtLeft(d), d.due ? { date: d.due } : '', rateText(d), intPaid(d), d.note || '']);
   const blob = buildXlsx([s1, s2, s3, s4, s5]);
   shareFile(blob, `ViThongMinh-${today().replace(/-/g, '')}.xlsx`, 'Xuất Excel');
 }
@@ -713,7 +715,7 @@ function viewHome() {
   const open = S.debts.filter(d => debtLeft(d) > 0);
   if (open.length) {
     const owe = sum(open.filter(d => d.kind === 'borrow'), debtLeft), lent = sum(open.filter(d => d.kind === 'lend'), debtLeft);
-    const overdue = open.filter(d => d.due && d.due < today()).length;
+    const overdue = open.filter(d => debtDue(d) && debtDue(d) < today()).length;
     K.debts = `<button class="card" style="display:block;width:100%;text-align:left" data-a="go" data-v="debts"><h3>🤝 Vay nợ ${overdue ? `<span class="badge red">${overdue} quá hạn</span>` : ''}<span class="more">›</span></h3>
       <div class="grid2"><div><div class="muted small">Tôi đang nợ</div><b class="exp">${money(owe)}</b></div><div><div class="muted small">Người khác nợ tôi</div><b class="inc">${money(lent)}</b></div></div></button>`;
   }
@@ -741,7 +743,7 @@ function homeBanners() {
   if (over.length) b.push(`<div class="banner danger"><span class="e">⛔</span><div><b>Vượt ngân sách: ${over.map(i => esc(i.name)).join(', ')}</b><div class="small">Xem chi tiết để điều chỉnh chi tiêu.</div></div><button class="x" data-a="go" data-v="budget">Xem</button></div>`);
   const incDue = incomeOccurrences(addDays(today(), 3)).filter(o => o.src === 'item' && o.status !== 'received');
   if (incDue.length) b.push(`<div class="banner info"><span class="e">📥</span><div><b>${incDue.length} khoản thu dự kiến đến hạn/quá hạn</b><div class="small">Đã nhận tiền thì bấm “Đã nhận” để ghi vào ví.</div></div><button class="x" data-a="go" data-v="incomes">Xem</button></div>`);
-  const due = S.debts.filter(d => debtLeft(d) > 0 && d.due && daysBetween(today(), d.due) <= 3);
+  const due = S.debts.filter(d => debtLeft(d) > 0 && debtDue(d) && daysBetween(today(), debtDue(d)) <= 3);
   if (due.length) b.push(`<div class="banner warn"><span class="e">⏰</span><div><b>${due.length} khoản vay/nợ sắp đến hạn hoặc quá hạn</b></div><button class="x" data-a="go" data-v="debts">Xem</button></div>`);
   return b;
 }
@@ -975,7 +977,7 @@ const PAGES = {
   },
   debts() {
     const tab = UI.debtTab;
-    const list = S.debts.filter(d => tab === 'done' ? debtLeft(d) <= 0 : d.kind === tab && debtLeft(d) > 0).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
+    const list = S.debts.filter(d => tab === 'done' ? debtLeft(d) <= 0 : d.kind === tab && debtLeft(d) > 0).sort((a, b) => (debtDue(a) || '9') < (debtDue(b) || '9') ? -1 : 1);
     const owe = sum(S.debts.filter(d => d.kind === 'borrow'), debtLeft), lent = sum(S.debts.filter(d => d.kind === 'lend'), debtLeft);
     let out = hdr('Vay & cho vay', { right: `<button class="iconbtn" data-a="editDebt" aria-label="Thêm mới">${ico('＋')}</button>` });
     out += `<div class="card grid2"><div><div class="muted small">Tôi đang nợ</div><b class="exp">${money(owe)}</b></div><div style="text-align:right"><div class="muted small">Người khác nợ tôi</div><b class="inc">${money(lent)}</b></div></div>`;
@@ -983,9 +985,10 @@ const PAGES = {
     if (!list.length) return out + emptyBox('🤝', 'Không có khoản nào.', tab !== 'done' ? `<button class="btn" data-a="editDebt">${ico('＋')} Thêm khoản ${tab === 'borrow' ? 'đi vay' : 'cho vay'}</button>` : '');
     out += `<div class="list">${list.map(d => {
       const left = debtLeft(d), pct = d.amount ? debtPaid(d) / d.amount * 100 : 0;
-      const dueB = d.due && left > 0 ? (d.due < today() ? `<span class="badge red">Quá hạn</span>` : daysBetween(today(), d.due) <= 7 ? `<span class="badge orange">Còn ${daysBetween(today(), d.due)} ngày</span>` : `<span class="badge">Hạn ${dshort(d.due)}</span>`) : '';
+      const du = debtDue(d), li = interestDue(d);
+      const dueB = du && left > 0 ? (du < today() ? `<span class="badge red">Quá hạn</span>` : daysBetween(today(), du) <= 7 ? `<span class="badge orange">Còn ${daysBetween(today(), du)} ngày</span>` : `<span class="badge">Hạn ${dshort(du)}</span>`) : '';
       return `<button class="item chev" data-a="openDebt" data-id="${d.id}">${icBox(d.kind === 'borrow' ? '📥' : '📤', d.kind === 'borrow' ? '#ef4444' : '#10b981')}<span class="mid"><div class="t">${esc(d.person)}</div>
-        <div class="prog" style="height:6px"><i style="width:${clamp(pct, 0, 100)}%"></i></div><div class="s">${dueB} Đã ${d.kind === 'borrow' ? 'trả' : 'thu'} ${money(debtPaid(d))} / ${money(d.amount)}</div></span><span class="r ${d.kind === 'borrow' ? 'exp' : 'inc'}">${money(left)}</span></button>`;
+        <div class="prog" style="height:6px"><i style="width:${clamp(pct, 0, 100)}%"></i></div><div class="s">${dueB} Đã ${d.kind === 'borrow' ? 'trả' : 'thu'} ${money(debtPaid(d))} / ${money(d.amount)}</div>${li ? `<div class="s">Lãi ${rateText(d)} · chưa ${d.kind === 'borrow' ? 'trả' : 'thu'} ${money(li)}</div>` : ''}</span><span class="r ${d.kind === 'borrow' ? 'exp' : 'inc'}">${money(left)}</span></button>`;
     }).join('')}</div>`;
     return out;
   },
@@ -1158,7 +1161,7 @@ async function saveTxFrom(st, more) {
   await save('transactions', tx);
   // đồng bộ liên kết
   if (tx.goalId) { const g = S.goals.find(x => x.id === tx.goalId); const c = g?.contributions.find(c => c.txId === tx.id); if (c) { c.amount = tx.categoryId === 'c_save_in' ? -tx.amount : tx.amount; c.date = tx.date; c.walletId = tx.walletId; await save('goals', g); } }
-  if (tx.debtId) { const d = S.debts.find(x => x.id === tx.debtId); const p = d?.payments.find(p => p.txId === tx.id); if (p) { p.amount = tx.amount; p.date = tx.date; p.walletId = tx.walletId; await save('debts', d); } else if (d && d.txId === tx.id) { d.amount = tx.amount; d.date = tx.date; d.walletId = tx.walletId; await save('debts', d); } }
+  if (tx.debtId) { const d = S.debts.find(x => x.id === tx.debtId); const p = d?.payments.find(p => p.txId === tx.id), pi = d?.payments.find(p => p.intTxId === tx.id); if (pi) { pi.interest = tx.amount; await save('debts', d); } else if (p) { p.amount = tx.amount; p.date = tx.date; p.walletId = tx.walletId; await save('debts', d); } else if (d && d.txId === tx.id) { d.amount = tx.amount; d.date = tx.date; d.walletId = tx.walletId; await save('debts', d); } }
   if (tx.incomeId) { const it = S.incomes.find(x => x.id === tx.incomeId); const r = it?.received.find(r => r.txId === tx.id); if (r) { r.amount = tx.amount; r.date = tx.date; r.walletId = tx.walletId; await save('incomes', it); } }
   S.settings.lastWalletId = tx.walletId; await saveSettings();
   haptic();
@@ -1166,10 +1169,18 @@ async function saveTxFrom(st, more) {
   else { closeSheet(); toast(old ? '✅ Đã cập nhật' : '✅ Đã ghi giao dịch'); }
   render(); checkBudgetAfter(tx);
 }
+/* Xoá giao dịch gốc hoặc lãi của một lần trả: phần còn lại của lần trả đó vẫn giữ */
+function unlinkPayTx(d, id) {
+  for (const p of d.payments || []) {
+    if (p.txId === id) { p.txId = null; p.amount = 0; p.k = null; }
+    if (p.intTxId === id) { p.intTxId = null; p.interest = 0; }
+  }
+  d.payments = (d.payments || []).filter(p => p.amount > 0 || p.interest > 0);
+}
 async function deleteTx(id) {
   const t = S.transactions.find(x => x.id === id); if (!t) return;
   if (t.goalId) { const g = S.goals.find(x => x.id === t.goalId); if (g) { g.contributions = g.contributions.filter(c => c.txId !== id); await save('goals', g); } }
-  if (t.debtId) { const d = S.debts.find(x => x.id === t.debtId); if (d) { if (d.txId === id) d.txId = null; d.payments = (d.payments || []).filter(p => p.txId !== id); await save('debts', d); } }
+  if (t.debtId) { const d = S.debts.find(x => x.id === t.debtId); if (d) { if (d.txId === id) d.txId = null; unlinkPayTx(d, id); await save('debts', d); } }
   if (t.incomeId) { const it = S.incomes.find(x => x.id === t.incomeId); if (it) { it.received = (it.received || []).filter(r => r.txId !== id); await save('incomes', it); } }
   await remove('transactions', id);
 }
@@ -1286,8 +1297,8 @@ function openDebtForm(id) {
     ${!s.id ? `<div class="seg"><button class="${s.kind === 'borrow' ? 'on' : ''}" data-a="debtKind" data-v="borrow">📥 Tôi đi vay</button><button class="${s.kind === 'lend' ? 'on' : ''}" data-a="debtKind" data-v="lend">📤 Tôi cho vay</button></div>` : ''}
     <div class="amount-box ${s.kind === 'borrow' ? 'expense' : 'income'}"><div class="lbl">Số tiền (₫)</div><input id="amt" data-f="amount" data-money inputmode="numeric" placeholder="0" value="${fmtInput(s.amount)}"></div>
     <div class="field">${frow(s.kind === 'borrow' ? 'Vay của' : 'Cho ai vay', `<input data-f="person" value="${esc(s.person)}" placeholder="Tên người / tổ chức">`)}
-    ${frow('Ngày', `<input type="date" data-f="date" value="${s.date}">`)}${frow('Hạn trả', `<input type="date" data-f="due" value="${s.due || ''}">`)}
-    ${frow('Ghi chú', `<input data-f="note" value="${esc(s.note)}" placeholder="Lãi suất, điều kiện...">`)}</div>
+    ${frow('Ngày', `<input type="date" data-f="date" value="${s.date}">`)}${loanFormFields(s)}
+    ${frow('Ghi chú', `<input data-f="note" value="${esc(s.note)}" placeholder="Điều kiện, thoả thuận...">`)}</div>
     <div class="sec-t">${s.kind === 'borrow' ? 'Tiền vay nhận vào ví' : 'Tiền cho vay lấy từ ví'}</div>${walletPick('walletId', s.walletId, { none: true })}
     <p class="note">💡 Khoản vay/cho vay <b>phát sinh trước khi dùng app</b> (tiền đã ra/vào từ trước, không nằm trong số dư ví hiện tại) → chọn <b>🚫 Không ghi ví</b>. Chọn ví chỉ khi tiền thật sự đi ra/vào ví đó, nếu không số dư ví sẽ bị trừ/cộng sai.</p>
     <button class="btn" data-a="saveDebt">${ico('💾')} Lưu</button>`, st);
@@ -1298,11 +1309,12 @@ function openDebt(id) {
     const left = debtLeft(d), b = d.kind === 'borrow';
     return shHead(esc(d.person), null, '', 'Đóng') + `<div class="card"><div class="stat"><span>${b ? 'Tôi vay' : 'Tôi cho vay'}</span><b>${money(d.amount)}</b></div><div class="stat"><span>Đã ${b ? 'trả' : 'thu về'}</span><b class="inc">${money(debtPaid(d))}</b></div>
       <div class="stat"><span>Còn lại</span><b class="exp">${money(left)}</b></div><div class="stat"><span>Ngày</span><span>${dshort(d.date)}</span></div>${d.due ? `<div class="stat"><span>Hạn</span><span>${dshort(d.due)}</span></div>` : ''}${d.note ? `<div class="stat"><span>Ghi chú</span><span>${esc(d.note)}</span></div>` : ''}</div>
+      ${loanInfo(d)}
       <div class="grid2"><button class="btn sec sm" data-a="editDebt" data-id="${d.id}">${ico('✏️')} Sửa khoản này</button><button class="btn danger sm" data-a="delDebt">${ico('🗑️')} Xoá</button></div>
-      ${left > 0 ? `<div class="sec-t">${b ? 'Ghi nhận trả nợ' : 'Ghi nhận thu nợ'} (chỉ khi thực sự đã ${b ? 'trả' : 'nhận tiền'})</div><div class="amount-box"><input id="amt" data-f="amount" data-money inputmode="numeric" value="${fmtInput(s.amount)}"></div>
+      ${left > 0 || interestDue(d) > 0 ? `<div class="sec-t">${b ? 'Ghi nhận trả nợ' : 'Ghi nhận thu nợ'} (chỉ khi thực sự đã ${b ? 'trả' : 'nhận tiền'})</div><div class="amount-box">${d.rate || isInstal(d) ? '<div class="lbl">Tiền gốc (₫)</div>' : ''}<input id="amt" data-f="amount" data-money inputmode="numeric" value="${fmtInput(s.amount)}"></div>${loanFill(d, s)}
       <div class="sec-t">${b ? 'Trả từ ví' : 'Nhận vào ví'}</div>${walletPick('walletId', s.walletId, { none: true })}<div class="field">${frow('Ngày', `<input type="date" data-f="date" value="${s.date}">`)}</div>
       <button class="btn" data-a="addPayment">${b ? '💸 Ghi trả nợ' : '💰 Ghi thu nợ'}</button>` : '<div class="banner info"><span class="e">🎉</span><div>Khoản này đã tất toán.</div></div>'}
-      ${(d.payments || []).length ? `<div class="sec-t">Lịch sử</div><div class="list">${d.payments.map(p => `<div class="item"><span class="mid"><div class="t">${money(p.amount)}</div><div class="s">${dshort(p.date)}${p.walletId ? ' · ' + esc(wal(p.walletId).name) : ''}</div></span><button class="swipe-del" data-a="delPayment" data-v="${p.id}">Xoá</button></div>`).join('')}</div><p class="note">Ghi nhầm? Bấm <b>Xoá</b> ở lần trả tương ứng – giao dịch ví đi kèm cũng được xoá.</p>` : ''}
+      ${(d.payments || []).length ? `<div class="sec-t">Lịch sử</div><div class="list">${d.payments.map(p => `<div class="item"><span class="mid"><div class="t">${money(p.amount + (p.interest || 0))}</div><div class="s">${p.k ? `Kỳ ${p.k} · ` : ''}${p.interest ? `gốc ${money(p.amount)}, lãi ${money(p.interest)} · ` : ''}${dshort(p.date)}${p.walletId ? ' · ' + esc(wal(p.walletId).name) : ''}</div></span><button class="swipe-del" data-a="delPayment" data-v="${p.id}">Xoá</button></div>`).join('')}</div><p class="note">Ghi nhầm? Bấm <b>Xoá</b> ở lần trả tương ứng – giao dịch ví đi kèm cũng được xoá.</p>` : ''}
 `;
   }, { id, amount: 0, walletId: null, date: today() });
 }
@@ -1666,6 +1678,7 @@ const A = {
     const s = F(); if (!(s.amount > 0) || !s.person?.trim()) return toast('Nhập số tiền và tên người');
     if (s.id && s.amount < sum(s.payments || [], p => p.amount)) return toast(`Đã ${s.kind === 'borrow' ? 'trả' : 'thu'} ${moneyText(sum(s.payments, p => p.amount))}, không thể sửa thấp hơn`, 3000);
     const d = { id: s.id || uid(), kind: s.kind, person: s.person.trim(), amount: s.amount, date: s.date || today(), due: s.due || '', note: s.note || '', payments: s.payments || [], txId: s.txId || null, walletId: s.walletId || null };
+    const bad = loanFromForm(s, d); if (bad) return toast(bad, 3000);
     if (!s.id && s.walletId) {
       const tx = { id: uid(), type: d.kind === 'borrow' ? 'income' : 'expense', amount: d.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_in' : 'c_debt_out', date: d.date, note: (d.kind === 'borrow' ? 'Vay của ' : 'Cho vay: ') + d.person, debtId: d.id, createdAt: Date.now() };
       if (d.kind === 'lend' && !(await walletWarnOk(s.walletId, d.amount))) return;
@@ -1685,15 +1698,22 @@ const A = {
     await save('debts', d); closeSheet(); if (SH.length) rerenderSheet(); UI.debtTab = d.kind; render(); toast('✅ Đã lưu');
   },
   addPayment: async () => {
-    const s = F(), d = S.debts.find(x => x.id === s.id); if (!(s.amount > 0)) return toast('Nhập số tiền đã ' + (d.kind === 'borrow' ? 'trả' : 'thu'));
-    if (!confirm(`Xác nhận ${d.kind === 'borrow' ? 'đã TRẢ cho' : 'đã THU từ'} ${d.person} ${moneyText(Math.min(s.amount, debtLeft(d)))}${s.walletId ? (d.kind === 'borrow' ? ' từ ví ' : ' vào ví ') + wal(s.walletId).name : ' (không ghi ví)'}?`)) return;
-    const p = { id: uid(), date: s.date || today(), amount: Math.min(s.amount, debtLeft(d)), walletId: s.walletId || null };
-    if (s.walletId && d.kind === 'borrow' && !(await walletWarnOk(s.walletId, p.amount))) return;
-    if (s.walletId) { const tx = { id: uid(), type: d.kind === 'borrow' ? 'expense' : 'income', amount: p.amount, walletId: s.walletId, categoryId: d.kind === 'borrow' ? 'c_debt_out' : 'c_debt_in', date: p.date, note: (d.kind === 'borrow' ? 'Trả nợ ' : 'Thu nợ ') + d.person, debtId: d.id, createdAt: Date.now() }; await save('transactions', tx); p.txId = tx.id; }
+    const s = F(), d = S.debts.find(x => x.id === s.id), b = d.kind === 'borrow', g = Math.min(s.amount || 0, debtLeft(d)), l = s.interest || 0;
+    if (!(g + l > 0)) return toast('Nhập số tiền đã ' + (b ? 'trả' : 'thu'));
+    if (!confirm(`Xác nhận ${b ? 'đã TRẢ cho' : 'đã THU từ'} ${d.person} ${moneyText(g + l)}${l ? ` (gốc ${moneyText(g)}, lãi ${moneyText(l)})` : ''}${s.walletId ? (b ? ' từ ví ' : ' vào ví ') + wal(s.walletId).name : ' (không ghi ví)'}?`)) return;
+    const p = { id: uid(), date: s.date || today(), amount: g, walletId: s.walletId || null };
+    if (l) p.interest = l; if (s.k) p.k = s.k;
+    if (s.walletId && b && !(await walletWarnOk(s.walletId, g + l))) return;
+    if (s.walletId) {
+      const tx = (amount, categoryId, note) => ({ id: uid(), type: b ? 'expense' : 'income', amount, walletId: s.walletId, categoryId, date: p.date, note: note + d.person, debtId: d.id, createdAt: Date.now() });
+      if (g) { const t = tx(g, b ? 'c_debt_out' : 'c_debt_in', b ? 'Trả nợ ' : 'Thu nợ '); await save('transactions', t); p.txId = t.id; }
+      if (l) { const t = tx(l, b ? 'c_loan_int' : 'c_loan_int_in', b ? 'Trả lãi ' : 'Thu lãi '); await save('transactions', t); p.intTxId = t.id; } // lãi là chi / thu thật
+    }
     d.payments = d.payments || []; d.payments.push(p); await save('debts', d);
-    s.amount = debtLeft(d); rerenderSheet(); render(); toast(debtLeft(d) ? '✅ Đã ghi nhận' : '🎉 Đã tất toán khoản này');
+    const inst = d.rate || isInstal(d); Object.assign(s, { amount: inst ? 0 : debtLeft(d), interest: 0, k: null });
+    rerenderSheet(); render(); toast(debtLeft(d) ? '✅ Đã ghi nhận' : '🎉 Đã trả hết gốc khoản này');
   },
-  delPayment: async dd => { if (!confirm('Xoá lần thanh toán này?')) return; const d = S.debts.find(x => x.id === F().id); const p = d.payments.find(x => x.id === dd.v); d.payments = d.payments.filter(x => x.id !== dd.v); await save('debts', d); if (p?.txId) await remove('transactions', p.txId); rerenderSheet(); render(); },
+  delPayment: async dd => { if (!confirm('Xoá lần thanh toán này?')) return; const d = S.debts.find(x => x.id === F().id); const p = d.payments.find(x => x.id === dd.v); d.payments = d.payments.filter(x => x.id !== dd.v); await save('debts', d); for (const t of [p?.txId, p?.intTxId]) if (t) await remove('transactions', t); rerenderSheet(); render(); },
   delDebt: async () => {
     const id = F().id; if (!confirm('Xoá khoản này? Các giao dịch ví liên quan cũng sẽ bị xoá.')) return;
     for (const t of S.transactions.filter(t => t.debtId === id)) await remove('transactions', t.id);
@@ -1820,6 +1840,10 @@ function incomeOccurrences(to, from) {
   }
   // Khoản cho vay đến hạn thu
   for (const db of S.debts) {
+    if (db.kind === 'lend' && isInstal(db)) { // trả góp: mỗi kỳ một khoản, gồm gốc và lãi
+      for (const x of loanPlan(db)) if (!x.paid && x.date <= to) out.push({ src: 'debt', id: db.id, name: `Thu nợ kỳ ${x.k}: ` + db.person, icon: '🤝', color: '#0ea5e9', date: x.date, amount: x.principal + x.interest, level: db.level || 'likely', status: x.date < t ? 'overdue' : 'pending' });
+      continue;
+    }
     if (db.kind !== 'lend' || debtLeft(db) <= 0 || !db.due || db.due > to) continue;
     out.push({ src: 'debt', id: db.id, name: 'Thu nợ: ' + db.person, icon: '🤝', color: '#0ea5e9', date: db.due, amount: debtLeft(db), level: db.level || 'likely', status: db.due < t ? 'overdue' : 'pending' });
   }
@@ -2499,6 +2523,112 @@ function gestureEnd(cancel) {
 }
 document.addEventListener('touchend', () => gestureEnd(false)); document.addEventListener('touchcancel', () => gestureEnd(true));
 document.addEventListener('click', e => { if (GS.endAt && Date.now() - GS.endAt < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+// ================= Khoản vay / cho vay có lãi =================
+// d.rate (%), d.ratePer 'year'|'month', d.method 'free'|'equal'|'declining'|'bullet', d.term (số kỳ), d.first (ngày kỳ đầu)
+// Mỗi lần trả: { amount: phần gốc, interest: phần lãi, k: số kỳ, txId, intTxId }
+const LOAN_METHODS = { free: 'Linh hoạt', equal: 'Góp đều hằng tháng', declining: 'Gốc đều, lãi giảm dần', bullet: 'Lãi hằng tháng, gốc cuối kỳ' };
+const isInstal = d => !!d.method && d.method !== 'free' && d.term > 0;
+const rateYear = d => (d.rate || 0) * (d.ratePer === 'month' ? 12 : 1) / 100;
+const intPaid = d => sum(d.payments || [], p => p.interest || 0);
+const rateText = d => d.rate ? `${String(d.rate).replace('.', ',')}%/${d.ratePer === 'month' ? 'tháng' : 'năm'}` : 'Không lãi';
+function monthStep(ds, n) {
+  const d = parseD(ds), nd = new Date(d.getFullYear(), d.getMonth() + n, 1), dim = new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate();
+  nd.setDate(Math.min(d.getDate(), dim)); return dstr(nd);
+}
+/* Lịch trả: kỳ đã ghi lấy số thật; các kỳ còn lại tính trên dư nợ gốc hiện tại nên trả thêm gốc thì lãi tự giảm */
+function loanPlan(d) {
+  if (!isInstal(d)) return [];
+  const first = d.first || monthStep(d.date, 1), r = rateYear(d) / 12, rows = [], open = [];
+  for (let k = 1; k <= d.term; k++) {
+    const ps = (d.payments || []).filter(p => p.k === k), row = { k, date: monthStep(first, k - 1) };
+    if (ps.length) Object.assign(row, { paid: true, principal: sum(ps, p => p.amount), interest: sum(ps, p => p.interest || 0) }); else open.push(row);
+    rows.push(row);
+  }
+  let bal = debtLeft(d);
+  if (!open.length && bal > 0) { const x = { k: d.term + 1, date: rows[rows.length - 1].date }; open.push(x); rows.push(x); }
+  open.forEach((row, i) => {
+    const m = open.length - i, int = Math.round(bal * r);
+    let g = m === 1 ? bal : d.method === 'bullet' ? 0 : d.method === 'declining' ? Math.round(bal / m) : Math.round(r ? bal * r / (1 - Math.pow(1 + r, -m)) : bal / m) - int;
+    g = clamp(g, 0, bal); row.interest = int; row.principal = g; bal -= g;
+  });
+  return debtLeft(d) > 0 ? rows : rows.filter(x => x.paid);
+}
+const loanNext = d => loanPlan(d).find(x => !x.paid);
+const debtDue = d => isInstal(d) ? (loanNext(d)?.date || d.due) : d.due;
+/* Lãi phát sinh đến ngày `upto` mà chưa trả */
+function interestDue(d, upto = today()) {
+  if (!d.rate) return 0;
+  if (isInstal(d)) {
+    let v = 0, prev = d.date;
+    for (const x of loanPlan(d)) {
+      if (!x.paid) { const n = daysBetween(prev, x.date); v += x.interest * (x.date <= upto ? 1 : n > 0 ? clamp(daysBetween(prev, upto) / n, 0, 1) : 0); }
+      prev = x.date;
+    }
+    return Math.round(v);
+  }
+  // linh hoạt: dư nợ gốc × lãi suất năm ÷ 365 × số ngày, đổi theo từng lần trả gốc
+  let bal = d.amount, from = d.date, v = 0;
+  for (const p of (d.payments || []).filter(p => p.date <= upto).sort((a, b) => a.date < b.date ? -1 : 1)) {
+    const n = Math.max(0, daysBetween(from, p.date)); v += bal * n; bal = Math.max(0, bal - p.amount); if (p.date > from) from = p.date;
+  }
+  v += bal * Math.max(0, daysBetween(from, upto));
+  return Math.max(0, Math.round(v * rateYear(d) / 365) - sum((d.payments || []).filter(p => p.date <= upto), p => p.interest || 0));
+}
+function loanFormFields(s) {
+  const m = s.method || 'free';
+  return `${frow('Lãi suất (%)', `<input data-f="rate" inputmode="decimal" value="${s.rate ? esc(String(s.rate).replace('.', ',')) : ''}" placeholder="Để trống nếu không lãi">`)}
+    ${frow('Lãi tính theo', `<select data-f="ratePer"><option value="year" ${s.ratePer !== 'month' ? 'selected' : ''}>Năm</option><option value="month" ${s.ratePer === 'month' ? 'selected' : ''}>Tháng</option></select>`)}
+    ${frow('Cách trả', `<select data-f="method" data-change="loanMethod">${Object.entries(LOAN_METHODS).map(([k, l]) => `<option value="${k}" ${m === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+    ${m === 'free' ? frow('Hạn trả', `<input type="date" data-f="due" value="${s.due || ''}">`)
+      : frow('Số tháng', `<input data-f="term" inputmode="numeric" value="${s.term || ''}" placeholder="VD: 12">`) + frow('Kỳ đầu', `<input type="date" data-f="first" value="${s.first || monthStep(s.date || today(), 1)}">`)}`;
+}
+C.loanMethod = () => rerenderSheet();
+/* Đọc phần lãi từ form; trả về chuỗi lỗi hoặc '' */
+function loanFromForm(s, d) {
+  const rate = Number(String(s.rate || '').trim().replace(',', '.') || 0), method = s.method || 'free', term = Number(s.term || 0);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) return 'Lãi suất phải là số từ 0 đến 100';
+  Object.assign(d, { rate, ratePer: s.ratePer === 'month' ? 'month' : 'year', method, term: 0, first: '' });
+  if (method === 'free') return '';
+  if (!Number.isInteger(term) || term < 1 || term > 480) return 'Nhập số tháng trả từ 1 đến 480';
+  const top = Math.max(0, ...(d.payments || []).map(p => p.k || 0));
+  if (term < top) return `Đã ghi đến kỳ ${top}, số tháng không thể ít hơn`;
+  d.term = term; d.first = s.first || monthStep(d.date, 1);
+  if (d.first < d.date) return 'Kỳ đầu phải sau ngày vay';
+  d.due = monthStep(d.first, term - 1);
+  return '';
+}
+function loanInfo(d) {
+  const plan = loanPlan(d), nx = plan.find(x => !x.paid), due = interestDue(d), b = d.kind === 'borrow';
+  if (!d.rate && !isInstal(d) && !intPaid(d)) return '';
+  const st = (l, v, c) => `<div class="stat"><span>${l}</span><b class="${c || ''}">${v}</b></div>`;
+  return `<div class="card"><h3>📐 Lãi và lịch trả</h3>${st('Lãi suất', rateText(d))}${isInstal(d) ? st('Cách trả', LOAN_METHODS[d.method]) : ''}
+    ${st(`Lãi chưa ${b ? 'trả' : 'thu'} đến nay`, money(due), b ? 'exp' : 'inc')}${st(`Lãi đã ${b ? 'trả' : 'thu'}`, money(intPaid(d)))}
+    ${nx ? st(`Kỳ ${nx.k}/${Math.max(d.term, nx.k)} · ${dshort(nx.date)}${nx.date < today() ? ' <span class="badge red">Quá hạn</span>' : ''}`, money(nx.principal + nx.interest)) + st(`Lãi còn phải ${b ? 'trả' : 'thu'} nếu đúng lịch`, money(sum(plan.filter(x => !x.paid), x => x.interest))) : ''}
+    ${isInstal(d) ? `<button class="btn sec sm" data-a="openPlan" data-id="${d.id}">Xem lịch ${d.term} kỳ</button>` : ''}
+    <p class="note">Lãi chưa ${b ? 'trả' : 'thu'} chỉ để theo dõi, chưa tính vào tài sản ròng. ${isInstal(d) ? 'Lãi mỗi kỳ = dư nợ gốc × lãi năm ÷ 12; ngân hàng có thể tính theo số ngày thực tế nên lệch chút ít.' : 'Lãi = dư nợ gốc × lãi năm ÷ 365 × số ngày.'}</p></div>`;
+}
+/* Nút điền nhanh số tiền kỳ tới hoặc lãi đến nay */
+function loanFill(d, s) {
+  const nx = loanNext(d), due = interestDue(d);
+  if (!d.rate && !isInstal(d)) return '';
+  return `<div class="field">${frow('Tiền lãi', `<input data-f="interest" data-money inputmode="numeric" placeholder="0" value="${fmtInput(s.interest)}">`)}</div>
+    <div class="chips" style="margin-bottom:10px">${nx ? `<button class="chip ${s.k === nx.k ? 'on' : ''}" data-a="fillLoan" data-v="k">Kỳ ${nx.k}: ${short(nx.principal + nx.interest)}</button>` : ''}${!isInstal(d) && due ? `<button class="chip" data-a="fillLoan" data-v="i">Lãi đến nay: ${short(due)}</button>` : ''}</div>
+    ${isInstal(d) ? `<p class="note">${s.k ? `Đang ghi cho <b>kỳ ${s.k}</b>. Chạm lại để bỏ.` : `Chạm nút kỳ để điền sẵn gốc và lãi. Không chọn kỳ thì phần gốc được tính là <b>trả thêm ngoài lịch</b>.`}</p>` : ''}`;
+}
+A.fillLoan = d => {
+  const s = F(), db = S.debts.find(x => x.id === s.id), nx = loanNext(db);
+  if (d.v === 'i') s.interest = interestDue(db);
+  else if (s.k) Object.assign(s, { k: null, amount: 0, interest: 0 });
+  else Object.assign(s, { k: nx.k, amount: nx.principal, interest: nx.interest });
+  rerenderSheet();
+};
+A.openPlan = x => openSheet(s => {
+  const d = S.debts.find(y => y.id === s.id); if (!d) return '';
+  const plan = loanPlan(d), t = today();
+  return shHead('Lịch trả góp', null, '', 'Đóng') + `<div class="card"><div class="stat"><span>Tổng gốc</span><b>${money(sum(plan, r => r.principal))}</b></div><div class="stat"><span>Tổng lãi</span><b>${money(sum(plan, r => r.interest))}</b></div></div>
+    <div class="list">${plan.map(r => `<div class="item"><span class="mid"><div class="t">Kỳ ${r.k} · ${dshort(r.date)} ${r.paid ? '<span class="badge green">Đã ghi</span>' : r.date < t ? '<span class="badge red">Quá hạn</span>' : ''}</div><div class="s">Gốc ${money(r.principal)} · Lãi ${money(r.interest)}</div></span><span class="r">${money(r.principal + r.interest)}</span></div>`).join('')}</div>
+    <p class="note">Chưa gồm phí và phạt trả chậm.</p>`;
+}, { id: x.id });
 // ================= Khởi động =================
 (async function init() {
   try {

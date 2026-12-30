@@ -93,7 +93,7 @@ function viewHome() {
   const open = S.debts.filter(d => debtLeft(d) > 0);
   if (open.length) {
     const owe = sum(open.filter(d => d.kind === 'borrow'), debtLeft), lent = sum(open.filter(d => d.kind === 'lend'), debtLeft);
-    const overdue = open.filter(d => d.due && d.due < today()).length;
+    const overdue = open.filter(d => debtDue(d) && debtDue(d) < today()).length;
     K.debts = `<button class="card" style="display:block;width:100%;text-align:left" data-a="go" data-v="debts"><h3>🤝 Vay nợ ${overdue ? `<span class="badge red">${overdue} quá hạn</span>` : ''}<span class="more">›</span></h3>
       <div class="grid2"><div><div class="muted small">Tôi đang nợ</div><b class="exp">${money(owe)}</b></div><div><div class="muted small">Người khác nợ tôi</div><b class="inc">${money(lent)}</b></div></div></button>`;
   }
@@ -121,7 +121,7 @@ function homeBanners() {
   if (over.length) b.push(`<div class="banner danger"><span class="e">⛔</span><div><b>Vượt ngân sách: ${over.map(i => esc(i.name)).join(', ')}</b><div class="small">Xem chi tiết để điều chỉnh chi tiêu.</div></div><button class="x" data-a="go" data-v="budget">Xem</button></div>`);
   const incDue = incomeOccurrences(addDays(today(), 3)).filter(o => o.src === 'item' && o.status !== 'received');
   if (incDue.length) b.push(`<div class="banner info"><span class="e">📥</span><div><b>${incDue.length} khoản thu dự kiến đến hạn/quá hạn</b><div class="small">Đã nhận tiền thì bấm “Đã nhận” để ghi vào ví.</div></div><button class="x" data-a="go" data-v="incomes">Xem</button></div>`);
-  const due = S.debts.filter(d => debtLeft(d) > 0 && d.due && daysBetween(today(), d.due) <= 3);
+  const due = S.debts.filter(d => debtLeft(d) > 0 && debtDue(d) && daysBetween(today(), debtDue(d)) <= 3);
   if (due.length) b.push(`<div class="banner warn"><span class="e">⏰</span><div><b>${due.length} khoản vay/nợ sắp đến hạn hoặc quá hạn</b></div><button class="x" data-a="go" data-v="debts">Xem</button></div>`);
   return b;
 }

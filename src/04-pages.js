@@ -90,7 +90,7 @@ const PAGES = {
   },
   debts() {
     const tab = UI.debtTab;
-    const list = S.debts.filter(d => tab === 'done' ? debtLeft(d) <= 0 : d.kind === tab && debtLeft(d) > 0).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
+    const list = S.debts.filter(d => tab === 'done' ? debtLeft(d) <= 0 : d.kind === tab && debtLeft(d) > 0).sort((a, b) => (debtDue(a) || '9') < (debtDue(b) || '9') ? -1 : 1);
     const owe = sum(S.debts.filter(d => d.kind === 'borrow'), debtLeft), lent = sum(S.debts.filter(d => d.kind === 'lend'), debtLeft);
     let out = hdr('Vay & cho vay', { right: `<button class="iconbtn" data-a="editDebt" aria-label="Thêm mới">${ico('＋')}</button>` });
     out += `<div class="card grid2"><div><div class="muted small">Tôi đang nợ</div><b class="exp">${money(owe)}</b></div><div style="text-align:right"><div class="muted small">Người khác nợ tôi</div><b class="inc">${money(lent)}</b></div></div>`;
@@ -98,9 +98,10 @@ const PAGES = {
     if (!list.length) return out + emptyBox('🤝', 'Không có khoản nào.', tab !== 'done' ? `<button class="btn" data-a="editDebt">${ico('＋')} Thêm khoản ${tab === 'borrow' ? 'đi vay' : 'cho vay'}</button>` : '');
     out += `<div class="list">${list.map(d => {
       const left = debtLeft(d), pct = d.amount ? debtPaid(d) / d.amount * 100 : 0;
-      const dueB = d.due && left > 0 ? (d.due < today() ? `<span class="badge red">Quá hạn</span>` : daysBetween(today(), d.due) <= 7 ? `<span class="badge orange">Còn ${daysBetween(today(), d.due)} ngày</span>` : `<span class="badge">Hạn ${dshort(d.due)}</span>`) : '';
+      const du = debtDue(d), li = interestDue(d);
+      const dueB = du && left > 0 ? (du < today() ? `<span class="badge red">Quá hạn</span>` : daysBetween(today(), du) <= 7 ? `<span class="badge orange">Còn ${daysBetween(today(), du)} ngày</span>` : `<span class="badge">Hạn ${dshort(du)}</span>`) : '';
       return `<button class="item chev" data-a="openDebt" data-id="${d.id}">${icBox(d.kind === 'borrow' ? '📥' : '📤', d.kind === 'borrow' ? '#ef4444' : '#10b981')}<span class="mid"><div class="t">${esc(d.person)}</div>
-        <div class="prog" style="height:6px"><i style="width:${clamp(pct, 0, 100)}%"></i></div><div class="s">${dueB} Đã ${d.kind === 'borrow' ? 'trả' : 'thu'} ${money(debtPaid(d))} / ${money(d.amount)}</div></span><span class="r ${d.kind === 'borrow' ? 'exp' : 'inc'}">${money(left)}</span></button>`;
+        <div class="prog" style="height:6px"><i style="width:${clamp(pct, 0, 100)}%"></i></div><div class="s">${dueB} Đã ${d.kind === 'borrow' ? 'trả' : 'thu'} ${money(debtPaid(d))} / ${money(d.amount)}</div>${li ? `<div class="s">Lãi ${rateText(d)} · chưa ${d.kind === 'borrow' ? 'trả' : 'thu'} ${money(li)}</div>` : ''}</span><span class="r ${d.kind === 'borrow' ? 'exp' : 'inc'}">${money(left)}</span></button>`;
     }).join('')}</div>`;
     return out;
   },

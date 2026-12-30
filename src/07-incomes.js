@@ -47,6 +47,10 @@ function incomeOccurrences(to, from) {
   }
   // Khoản cho vay đến hạn thu
   for (const db of S.debts) {
+    if (db.kind === 'lend' && isInstal(db)) { // trả góp: mỗi kỳ một khoản, gồm gốc và lãi
+      for (const x of loanPlan(db)) if (!x.paid && x.date <= to) out.push({ src: 'debt', id: db.id, name: `Thu nợ kỳ ${x.k}: ` + db.person, icon: '🤝', color: '#0ea5e9', date: x.date, amount: x.principal + x.interest, level: db.level || 'likely', status: x.date < t ? 'overdue' : 'pending' });
+      continue;
+    }
     if (db.kind !== 'lend' || debtLeft(db) <= 0 || !db.due || db.due > to) continue;
     out.push({ src: 'debt', id: db.id, name: 'Thu nợ: ' + db.person, icon: '🤝', color: '#0ea5e9', date: db.due, amount: debtLeft(db), level: db.level || 'likely', status: db.due < t ? 'overdue' : 'pending' });
   }
